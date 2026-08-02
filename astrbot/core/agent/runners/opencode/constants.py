@@ -1,0 +1,46 @@
+OPENCODE_PROVIDER_TYPE = "opencode"
+"""Provider adapter type name, also used as `agent_runner_type`."""
+
+OPENCODE_AGENT_RUNNER_PROVIDER_ID_KEY = "opencode_agent_runner_provider_id"
+"""`provider_settings` key holding the selected OpenCode provider id."""
+
+OPENCODE_SESSION_ID_KEY = "opencode_session_id"
+"""Shared-preferences key mapping a umo to its OpenCode session id."""
+
+OPENCODE_SESSION_PREFIX = "opencode-ephemeral"
+"""Fallback session scope used when the request carries no session id."""
+
+OPENCODE_DEFAULT_WORKSPACE_DIRNAME = "opencode"
+"""Default workspace directory name under `data/workspaces/`."""
+
+OPENCODE_DEFAULT_PORT = 4096
+OPENCODE_DEFAULT_HOSTNAME = "127.0.0.1"
+OPENCODE_DEFAULT_EXECUTABLE = "opencode"
+
+OPENCODE_SERVER_READY_EVENT = "server.connected"
+"""First event pushed on `GET /event`; used as a subscribe barrier."""
+
+OPENCODE_HEARTBEAT_EVENT = "server.heartbeat"
+"""Periodic keep-alive event; carries no session payload."""
+
+# OpenCode exposes two self-consistent API generations over one event stream.
+# The runner speaks the legacy one end to end, because only its prompt endpoint
+# honours a per-request model (see OpencodeAPIClient.prompt). Mixing the two --
+# a v2 prompt with legacy events, or vice versa -- silently yields no events.
+OPENCODE_EVENT_PART_DELTA = "message.part.delta"
+"""Incremental output: ``{sessionID, messageID, partID, field, delta}``."""
+
+OPENCODE_EVENT_PART_UPDATED = "message.part.updated"
+"""Whole-part update: ``{sessionID, part}``; carries tool state transitions."""
+
+OPENCODE_EVENT_SESSION_IDLE = "session.idle"
+"""Turn finished. Only emitted on the legacy path, never by the v2 one."""
+
+OPENCODE_EVENT_SESSION_ERROR = "session.error"
+"""Turn failed: ``{sessionID, error}``."""
+
+OPENCODE_DELTA_TEXT_FIELD = "text"
+"""`message.part.delta.field` value carrying assistant text."""
+
+OPENCODE_DELTA_REASONING_FIELD = "reasoning"
+"""`message.part.delta.field` value carrying model reasoning."""

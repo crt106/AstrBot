@@ -126,13 +126,19 @@ async def run_agent(
     step_idx = 0
     astr_event = agent_runner.run_context.context.event
     tool_name_by_call_id: dict[str, str] = {}
-    # Trace: parent span for all step spans.
+    # Trace: parent span for all step spans. Resolved lazily: the fallback
+    # chain touches event attributes that minimal event doubles may not have,
+    # and the parent is only used under `_trace_on` anyway.
     # Prefer the ContextVar (set by internal.py before calling run_agent) so
     # this function works correctly even when called without an event attribute.
     _trace_on = astrbot_config.get("trace_enable", False)
-    _llm_parent = get_current_span() or getattr(
-        astr_event, "_llm_agent_span", astr_event.trace
-    )
+    _llm_parent = None
+    if _trace_on:
+        _llm_parent = (
+            get_current_span()
+            or getattr(astr_event, "_llm_agent_span", None)
+            or getattr(astr_event, "trace", None)
+        )
     # Per-step span and per-tool-call spans
     _step_span = None
     _tool_spans: dict[str, TraceSpan] = {}  # call_id -> TraceSpan
@@ -163,7 +169,7 @@ async def run_agent(
                 )
 
         # Create a span for this LLM iteration
-        if _trace_on:
+        if _trace_on and _llm_parent is not None:
             _step_span = _llm_parent.child(
                 f"llm_step_{step_idx}",
                 span_type="llm_call",

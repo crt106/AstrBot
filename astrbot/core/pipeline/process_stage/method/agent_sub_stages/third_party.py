@@ -16,6 +16,14 @@ from astrbot.core.agent.runners.deerflow.deerflow_agent_runner import (
     DeerFlowAgentRunner,
 )
 from astrbot.core.agent.runners.dify.dify_agent_runner import DifyAgentRunner
+from astrbot.core.agent.runners.opencode.constants import (
+    OPENCODE_AGENT_RUNNER_PROVIDER_ID_KEY,
+    OPENCODE_PROVIDER_TYPE,
+)
+from astrbot.core.agent.runners.opencode.opencode_agent_runner import (
+    OpencodeAgentRunner,
+)
+from astrbot.core.agent.tool import ToolSet
 from astrbot.core.astr_agent_hooks import MAIN_AGENT_HOOKS
 from astrbot.core.message.components import Image, Record
 from astrbot.core.message.message_event_result import (
@@ -40,6 +48,7 @@ from astrbot.core.provider.entities import (
 from astrbot.core.star.star_handler import EventType
 from astrbot.core.utils.config_number import coerce_int_config
 from astrbot.core.utils.metrics import Metric
+from astrbot.core.utils.trace import _current_span
 
 from .....astr_agent_context import AgentContextWrapper, AstrAgentContext
 from ....context import PipelineContext, call_event_hook
@@ -49,6 +58,7 @@ AGENT_RUNNER_TYPE_KEY = {
     "coze": "coze_agent_runner_provider_id",
     "dashscope": "dashscope_agent_runner_provider_id",
     DEERFLOW_PROVIDER_TYPE: DEERFLOW_AGENT_RUNNER_PROVIDER_ID_KEY,
+    OPENCODE_PROVIDER_TYPE: OPENCODE_AGENT_RUNNER_PROVIDER_ID_KEY,
 }
 THIRD_PARTY_RUNNER_ERROR_EXTRA_KEY = "_third_party_runner_error"
 STREAM_CONSUMPTION_CLOSE_TIMEOUT_SEC = 30
@@ -204,6 +214,78 @@ class ThirdPartyAgentSubStage(Stage):
             logger.debug("Failed to resolve persona custom error message: %s", e)
             return None
 
+    async def _populate_runner_toolset(
+        self, event: AstrMessageEvent, req: ProviderRequest
+    ) -> None:
+        """Mirror the internal agent's per-request tool selection onto `req`.
+
+        Third-party runners historically ignored AstrBot tools, so the request
+        never carried them. Runners that can bridge them into their own tool
+        space (OpenCode) need the same toolset the internal agent would get:
+        the persona-selected registry tools plus the on-demand builtin tools
+        (cron, proactive messaging, agentic KB, web search). Computer-use
+        tools are deliberately not injected -- OpenCode ships its own
+        shell/file/task tools and duplicates would only confuse the model.
+        """
+        # Imported lazily: astr_main_agent pulls in the whole main-agent stack.
+        from astrbot.core.astr_main_agent import (
+            _apply_web_search_tools,
+            _plugin_tool_fix,
+            _proactive_cron_job_tools,
+        )
+        from astrbot.core.tools.knowledge_base_tools import KnowledgeBaseQueryTool
+        from astrbot.core.tools.message_tools import SendMessageToUserTool
+
+        ctx = self.ctx.plugin_manager.context
+        tmgr = ctx.get_llm_tool_manager()
+        persona = None
+        try:
+            conversation_persona_id = await resolve_event_conversation_persona_id(
+                event, ctx.conversation_manager
+            )
+            _, persona, _, _ = await ctx.persona_manager.resolve_selected_persona(
+                umo=event.unified_msg_origin,
+                conversation_persona_id=conversation_persona_id,
+                platform_name=event.get_platform_name(),
+                provider_settings=self.conf["provider_settings"],
+            )
+        except Exception as e:
+            logger.debug("Failed to resolve persona for the runner toolset: %s", e)
+
+        if (persona and persona.get("tools") is None) or not persona:
+            toolset = tmgr.get_full_tool_set()
+            for tool in list(toolset):
+                if not tool.active:
+                    toolset.remove_tool(tool.name)
+        else:
+            toolset = ToolSet()
+            for tool_name in persona.get("tools") or []:
+                tool = tmgr.get_func(tool_name)
+                if tool and tool.active:
+                    toolset.add_tool(tool)
+        req.func_tool = toolset
+
+        prov_settings = self.conf.get("provider_settings", {}) or {}
+
+        # Proactive cron tools, same gate as the internal agent.
+        proactive_cfg = prov_settings.get("proactive_capability", {}) or {}
+        if proactive_cfg.get("add_cron_tools", True):
+            _proactive_cron_job_tools(req, ctx)
+
+        # Proactive messaging, same gate as the internal agent.
+        if event.platform_meta.support_proactive_message:
+            req.func_tool.add_tool(tmgr.get_builtin_tool(SendMessageToUserTool))
+
+        # Agentic knowledge base querying, same gate as the internal agent.
+        if self.conf.get("kb_agentic_mode", False):
+            req.func_tool.add_tool(tmgr.get_builtin_tool(KnowledgeBaseQueryTool))
+
+        # Builtin web search tools (checks provider_settings.web_search itself).
+        await _apply_web_search_tools(event, req, ctx)
+
+        # Per-session plugin enablement filter.
+        _plugin_tool_fix(event, req)
+
     async def _handle_streaming_response(
         self,
         *,
@@ -286,6 +368,56 @@ class ThirdPartyAgentSubStage(Stage):
         # Second yield keeps scheduler progress consistent after final result update.
         yield
 
+    @staticmethod
+    def _finalize_agent_span(
+        event: AstrMessageEvent,
+        llm_agent_span,
+        runner: "BaseAgentRunner",
+    ) -> None:
+        """Fill the llm_agent span with the runner's outcome and finish it.
+
+        Duck-typed on purpose: only runners that expose `stats` (e.g. OpenCode)
+        contribute timing/token metadata; the rest still get input/output.
+        """
+        final_resp = runner.get_final_llm_resp()
+        response_text: str | None = None
+        if final_resp is not None:
+            response_text = final_resp.completion_text
+            if not response_text and final_resp.result_chain:
+                response_text = final_resp.result_chain.get_plain_text()
+
+        output: dict = {"response": response_text}
+        if final_resp is not None:
+            if final_resp.reasoning_content:
+                output["reasoning"] = final_resp.reasoning_content
+            if final_resp.tools_call_name:
+                output["tool_calls"] = [
+                    {"name": name, "arguments": args}
+                    for name, args in zip(
+                        final_resp.tools_call_name,
+                        final_resp.tools_call_args,
+                        strict=False,
+                    )
+                ]
+        llm_agent_span.set_output(**output)
+
+        stats = getattr(runner, "stats", None)
+        stats_to_dict = getattr(stats, "to_dict", None)
+        if callable(stats_to_dict):
+            llm_agent_span.set_meta(**stats_to_dict())
+        usage = getattr(stats, "token_usage", None)
+        if usage is not None and usage.total:
+            llm_agent_span.set_meta(
+                input_tokens=usage.input,
+                output_tokens=usage.output,
+            )
+
+        status = (
+            "error" if (final_resp is not None and final_resp.role == "err") else "ok"
+        )
+        llm_agent_span.finish(status=status)
+        event.trace.set_output(response=response_text)
+
     async def process(
         self, event: AstrMessageEvent, provider_wake_prefix: str
     ) -> AsyncGenerator[None, None]:
@@ -327,6 +459,13 @@ class ThirdPartyAgentSubStage(Stage):
         custom_error_message = await self._resolve_persona_custom_error_message(event)
         set_persona_custom_error_message_on_event(event, custom_error_message)
 
+        # Populated before the hook so plugins can adjust it, same as the
+        # internal agent path. Runners that cannot use tools just ignore it.
+        try:
+            await self._populate_runner_toolset(event, req)
+        except Exception as e:
+            logger.warning("Failed to build the runner toolset: %s", e, exc_info=True)
+
         # call event hook
         if await call_event_hook(event, EventType.OnLLMRequestEvent, req):
             return
@@ -339,6 +478,8 @@ class ThirdPartyAgentSubStage(Stage):
             runner = DashscopeAgentRunner[AstrAgentContext]()
         elif self.runner_type == DEERFLOW_PROVIDER_TYPE:
             runner = DeerFlowAgentRunner[AstrAgentContext]()
+        elif self.runner_type == OPENCODE_PROVIDER_TYPE:
+            runner = OpencodeAgentRunner[AstrAgentContext]()
         else:
             raise ValueError(
                 f"Unsupported third party agent runner type: {self.runner_type}",
@@ -358,6 +499,31 @@ class ThirdPartyAgentSubStage(Stage):
             and not event.platform_meta.support_streaming_message
         )
         streaming_used = streaming_response and not stream_to_general
+
+        # Trace: mirror InternalAgentSubStage's llm_agent span so third-party
+        # runs expose model I/O in the trace tree. The span is also exposed on
+        # the event because in streaming mode the runner is consumed later by a
+        # downstream stage, where the ContextVar no longer points at this span;
+        # runners should resolve it via `event._llm_agent_span` first.
+        _llm_parent = _current_span.get() or event.trace
+        llm_agent_span = _llm_parent.child("LLMAgent", span_type="llm_agent")
+        _sys_prompt = req.system_prompt or ""
+        _req_prompt = req.prompt or ""
+        llm_agent_span.set_input(
+            system_prompt=_sys_prompt,
+            system_prompt_chars=len(_sys_prompt),
+            prompt=_req_prompt,
+            prompt_chars=len(_req_prompt),
+            image_count=len(req.image_urls or []),
+            stream=streaming_response,
+            provider=self.prov_id,
+            runner_type=self.runner_type,
+            model=(
+                self.prov_cfg.get("model") or self.prov_cfg.get("opencode_model") or ""
+            ),
+        )
+        event._llm_agent_span = llm_agent_span  # type: ignore[attr-defined]
+        _llm_span_token = _current_span.set(llm_agent_span)
 
         runner_closed = False
         stream_consumed = False
@@ -410,6 +576,8 @@ class ThirdPartyAgentSubStage(Stage):
                     custom_error_message=custom_error_message,
                 ):
                     yield
+
+            self._finalize_agent_span(event, llm_agent_span, runner)
         finally:
             if (
                 stream_watchdog_task
@@ -419,6 +587,11 @@ class ThirdPartyAgentSubStage(Stage):
                 stream_watchdog_task.cancel()
             if not streaming_used:
                 await close_runner_once()
+            # Ensure the span is always finished, even on exceptions or when
+            # the stream was never consumed.
+            if llm_agent_span.finished_at is None:
+                llm_agent_span.finish(status="error")
+            _current_span.reset(_llm_span_token)
 
         asyncio.create_task(
             Metric.upload(

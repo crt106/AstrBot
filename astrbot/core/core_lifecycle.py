@@ -388,6 +388,27 @@ class AstrBotCoreLifecycle:
         await self.provider_manager.terminate()
         await self.platform_manager.terminate()
         await self.kb_manager.terminate()
+
+        # Managed third-party agent runner servers are process-scoped, not
+        # request-scoped, so they must be torn down explicitly here.
+        try:
+            from astrbot.core.agent.runners.opencode.opencode_server_manager import (
+                shutdown_all as shutdown_opencode_servers,
+            )
+
+            await shutdown_opencode_servers()
+        except Exception as e:
+            logger.warning(f"关闭 OpenCode 服务失败: {e}")
+
+        try:
+            from astrbot.core.agent.runners.opencode.tool_bridge import (
+                shutdown_tool_bridge,
+            )
+
+            await shutdown_tool_bridge()
+        except Exception as e:
+            logger.warning(f"关闭 OpenCode 工具桥失败: {e}")
+
         self.dashboard_shutdown_event.set()
 
         # 再次遍历curr_tasks等待每个任务真正结束

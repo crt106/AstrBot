@@ -1,4 +1,4 @@
-/* Auto-generated MDI subset – 273 icons */
+/* Auto-generated MDI subset – 280 icons */
 /* Do not edit manually. Run: pnpm run subset-icons */
 
 @font-face {
@@ -72,6 +72,10 @@
   content: "\F0045";
 }
 
+.mdi-arrow-down-bold-outline::before {
+  content: "\F09BF";
+}
+
 .mdi-arrow-down-thin::before {
   content: "\F19B3";
 }
@@ -94,6 +98,10 @@
 
 .mdi-arrow-up-bold::before {
   content: "\F0737";
+}
+
+.mdi-arrow-up-bold-outline::before {
+  content: "\F09C7";
 }
 
 .mdi-arrow-up-circle::before {
@@ -154,6 +162,10 @@
 
 .mdi-calendar-plus::before {
   content: "\F00F3";
+}
+
+.mdi-chart-timeline-variant::before {
+  content: "\F0E93";
 }
 
 .mdi-chat::before {
@@ -324,6 +336,10 @@
   content: "\F0CFD";
 }
 
+.mdi-cursor-default-click-outline::before {
+  content: "\F0CFE";
+}
+
 .mdi-cursor-move::before {
   content: "\F01BE";
 }
@@ -402,10 +418,6 @@
 
 .mdi-eye-off::before {
   content: "\F0209";
-}
-
-.mdi-eye-outline::before {
-  content: "\F06D0";
 }
 
 .mdi-eyedropper::before {
@@ -488,6 +500,10 @@
   content: "\F022D";
 }
 
+.mdi-filter-outline::before {
+  content: "\F0233";
+}
+
 .mdi-filter-remove::before {
   content: "\F0234";
 }
@@ -558,6 +574,10 @@
 
 .mdi-hand-wave-outline::before {
   content: "\F1822";
+}
+
+.mdi-harddisk::before {
+  content: "\F02CA";
 }
 
 .mdi-heart::before {
@@ -860,6 +880,10 @@
   content: "\F043E";
 }
 
+.mdi-ray-start-arrow::before {
+  content: "\F0443";
+}
+
 .mdi-refresh::before {
   content: "\F0450";
 }
@@ -1050,6 +1074,10 @@
 
 .mdi-tune-variant::before {
   content: "\F1542";
+}
+
+.mdi-unfold-less-horizontal::before {
+  content: "\F054E";
 }
 
 .mdi-unfold-more-horizontal::before {

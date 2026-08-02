@@ -16,7 +16,8 @@
                         "Dify",
                         "Coze",
                         "Приложение Alibaba Cloud Bailian",
-                        "DeerFlow"
+                        "DeerFlow",
+                        "OpenCode"
                     ]
                 },
                 "coze_agent_runner_provider_id": {
@@ -30,6 +31,9 @@
                 },
                 "deerflow_agent_runner_provider_id": {
                     "description": "ID провайдера DeerFlow Agent Runner"
+                },
+                "opencode_agent_runner_provider_id": {
+                    "description": "ID поставщика исполнителя агента OpenCode"
                 }
             }
         },
@@ -1751,6 +1755,110 @@
             "auto_save_history": {
                 "description": "История диалогов управляется Coze",
                 "hint": "Если включено, Coze управляет историей. Локальный контекст AstrBot будет работать в режиме чтения."
+            },
+            "opencode_server_mode": {
+                "description": "Server Mode",
+                "hint": "managed: AstrBot spawns and supervises `opencode serve` with the workspace as its cwd. external: only connect to a server you started yourself (API Base URL required).",
+                "labels": [
+                    "Managed by AstrBot",
+                    "Connect to existing server"
+                ]
+            },
+            "opencode_api_base": {
+                "description": "API Base URL",
+                "hint": "OpenCode server address, e.g. http://127.0.0.1:4096. Required in external mode; leave empty in managed mode."
+            },
+            "opencode_workspace_dir": {
+                "description": "Bot Workspace Directory",
+                "hint": "Dedicated working directory for OpenCode. Defaults to data/workspaces/opencode. Note: OpenCode only streams events for sessions inside this directory, so the server is launched with it as cwd."
+            },
+            "opencode_executable": {
+                "description": "Executable",
+                "hint": "The opencode command name or an absolute path. Defaults to `opencode`, resolved from PATH (opencode.cmd on Windows)."
+            },
+            "opencode_hostname": {
+                "description": "Bind Hostname",
+                "hint": "Address the managed server listens on. Defaults to 127.0.0.1. Do not expose it publicly unless you must."
+            },
+            "opencode_port": {
+                "description": "Bind Port",
+                "hint": "Port the managed server listens on, default 4096. Use 0 to auto-pick a free port. A healthy OpenCode server already on this port is reused instead of started again."
+            },
+            "opencode_startup_timeout": {
+                "description": "Startup Timeout (s)",
+                "hint": "How long to wait for the managed server to pass its health check. Default 60 seconds."
+            },
+            "opencode_permission_mode": {
+                "description": "Permission Preset",
+                "hint": "Written to opencode.json in the workspace on first start. readonly blocks edits/shell/network; workspace_write allows edits and shell; full_access hands the model your shell and should only be used in an isolated environment. custom means you maintain opencode.json yourself. An existing opencode.json is never overwritten.",
+                "labels": [
+                    "Read-only",
+                    "Writable within workspace",
+                    "Full access (dangerous)",
+                    "Self-managed"
+                ]
+            },
+            "opencode_permission_reply": {
+                "description": "Permission Auto-Reply",
+                "hint": "Nobody can confirm a permission prompt in an IM turn, so incoming permission requests are answered automatically with this policy. When empty: reject under the read-only preset, allow once otherwise.",
+                "labels": [
+                    "Follow permission preset",
+                    "Allow once",
+                    "Always allow",
+                    "Reject"
+                ]
+            },
+            "opencode_model": {
+                "description": "Model",
+                "hint": "Format is provider/model, e.g. anthropic/claude-sonnet-4-5. Leave empty to use OpenCode's own default model."
+            },
+            "opencode_agent": {
+                "description": "Agent",
+                "hint": "OpenCode agent name, e.g. build or plan. Leave empty for the default agent."
+            },
+            "opencode_show_tool_use": {
+                "description": "Show Tool Calls",
+                "hint": "Push tool calls to the user as progress messages during streaming replies."
+            },
+            "opencode_expose_astrbot_tools": {
+                "description": "Открыть инструменты AstrBot",
+                "hint": "Открывает встроенные инструменты AstrBot и инструменты плагинов (llm_tool) агенту OpenCode через локальный мост. Только в режиме managed; работающему серверу OpenCode может понадобиться перезапуск, чтобы увидеть новые инструменты."
+            },
+            "opencode_stateless": {
+                "description": "New Session Each Turn",
+                "hint": "Create a fresh OpenCode session per turn, keeping no context. Disabled by default, so each AstrBot session reuses one OpenCode session."
+            },
+            "opencode_session_idle_reset_sec": {
+                "description": "Idle Session Reset (sec)",
+                "hint": "Start a fresh OpenCode session when it has been idle longer than this, capping server-side context growth. 0 disables the idle reset."
+            },
+            "opencode_session_max_input_tokens": {
+                "description": "Input Token Reset Threshold",
+                "hint": "Start a fresh OpenCode session when the previous turn's input tokens exceed this, controlling cost. 0 disables the limit."
+            },
+            "opencode_pure_mode": {
+                "description": "Disable External Plugins",
+                "hint": "Start the server with `--pure` so no external plugins load. Improves determinism and safety."
+            },
+            "opencode_log_level": {
+                "description": "Server Log Level",
+                "hint": "Log level of the managed server. Its logs are forwarded to the AstrBot log at debug level."
+            },
+            "opencode_extra_args": {
+                "description": "Extra Launch Arguments",
+                "hint": "Additional command-line arguments appended to `opencode serve`, one per entry (e.g. --cors)."
+            },
+            "opencode_username": {
+                "description": "Basic Auth Username",
+                "hint": "Optional. Used when the server enables basic auth. Defaults to `opencode`."
+            },
+            "opencode_password": {
+                "description": "Basic Auth Password",
+                "hint": "Optional. When set, managed mode starts the server with this password and sends basic auth on every request."
+            },
+            "opencode_auth_header": {
+                "description": "Authorization Header",
+                "hint": "Optional. Custom Authorization header; takes precedence over the basic auth username/password."
             }
         }
     },
