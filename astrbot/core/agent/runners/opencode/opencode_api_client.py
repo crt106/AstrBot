@@ -253,6 +253,7 @@ class OpencodeAPIClient:
         model: dict[str, str] | None = None,
         agent: str = "",
         system: str = "",
+        variant: str = "",
         files: list[dict[str, str]] | None = None,
         timeout: float = 600,
     ) -> dict[str, Any]:
@@ -269,6 +270,9 @@ class OpencodeAPIClient:
           the `opencode` CLI does.
         - It additionally accepts `system` and `agent`, so the system prompt no
           longer has to be folded into the user text.
+        - `variant` names a model variant (e.g. a reasoning-effort preset such
+          as `high`/`max`); the server merges the variant's provider options
+          into the request. An unknown name is silently ignored server-side.
 
         The call blocks for the whole turn and returns ``{info, parts}``; that
         return is the authoritative completion signal and final text.
@@ -282,6 +286,8 @@ class OpencodeAPIClient:
             payload["agent"] = agent
         if system:
             payload["system"] = system
+        if variant:
+            payload["variant"] = variant
 
         data = await self._request_json(
             method="POST",

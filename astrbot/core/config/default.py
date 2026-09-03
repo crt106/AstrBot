@@ -3049,6 +3049,11 @@ CONFIG_METADATA_2 = {
                         "type": "string",
                         "hint": "格式为 provider/model，如 anthropic/claude-sonnet-4-5。留空则使用 OpenCode 自身的默认模型。",
                     },
+                    "opencode_model_variant": {
+                        "description": "模型变体（思考强度）",
+                        "type": "string",
+                        "hint": "OpenCode 模型变体名称，用于调节思考强度，随每次请求生效。可用取值因模型而异：Anthropic 模型为 high/max，OpenAI 模型为 none/minimal/low/medium/high/xhigh，Google 模型为 low/high。也可使用在 opencode.json 中自定义的变体。留空使用 OpenCode 默认；填错名称会被服务端静默忽略。",
+                    },
                     "opencode_agent": {
                         "description": "Agent",
                         "type": "string",
@@ -3701,6 +3706,11 @@ CONFIG_METADATA_3 = {
                         "description": "模型",
                         "type": "string",
                         "hint": "格式为 provider/model，如 anthropic/claude-sonnet-4-5。留空则使用 OpenCode 自身的默认模型。",
+                    },
+                    "agent_runner.config.opencode_model_variant": {
+                        "description": "模型变体（思考强度）",
+                        "type": "string",
+                        "hint": "OpenCode 模型变体名称，用于调节思考强度，随每次请求生效。可用取值因模型而异：Anthropic 模型为 high/max，OpenAI 模型为 none/minimal/low/medium/high/xhigh，Google 模型为 low/high。也可使用在 opencode.json 中自定义的变体。留空使用 OpenCode 默认；填错名称会被服务端静默忽略。",
                     },
                     "agent_runner.config.opencode_agent": {
                         "description": "Agent",

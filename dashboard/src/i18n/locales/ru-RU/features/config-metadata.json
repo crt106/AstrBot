@@ -219,6 +219,9 @@
                     "opencode_model": {
                         "description": "Model"
                     },
+                    "opencode_model_variant": {
+                        "description": "Model Variant (Thinking Effort)"
+                    },
                     "opencode_agent": {
                         "description": "Agent"
                     },
@@ -2209,6 +2212,10 @@
             "opencode_model": {
                 "description": "Model",
                 "hint": "Format is provider/model, e.g. anthropic/claude-sonnet-4-5. Leave empty to use OpenCode's own default model."
+            },
+            "opencode_model_variant": {
+                "description": "Model variant (thinking effort)",
+                "hint": "OpenCode model variant name, used to adjust thinking effort; applied per request. Available values depend on the model: high/max for Anthropic, none/minimal/low/medium/high/xhigh for OpenAI, low/high for Google. Leave empty for OpenCode's default; an unknown name is silently ignored by the server."
             },
             "opencode_agent": {
                 "description": "Agent",

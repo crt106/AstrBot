@@ -392,6 +392,21 @@ class _ManagedServer:
             env["OPENCODE_SERVER_PASSWORD"] = config.password
         if config.username:
             env["OPENCODE_SERVER_USERNAME"] = config.username
+        if config.proxy:
+            # OpenCode reads the standard proxy env vars for its *own* outbound
+            # traffic (LLM providers, webfetch). Without this, the provider's
+            # proxy setting would only affect AstrBot's own API calls to the
+            # server, not the model requests made inside it.
+            for name in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
+                env[name] = config.proxy
+            # Loopback must stay direct or the server would proxy traffic to
+            # itself; keep any operator-provided NO_PROXY entries.
+            no_proxy = env.get("NO_PROXY") or env.get("no_proxy") or ""
+            entries = [p.strip() for p in no_proxy.split(",") if p.strip()]
+            for entry in ("localhost", "127.0.0.1", "::1"):
+                if entry not in entries:
+                    entries.append(entry)
+            env["NO_PROXY"] = env["no_proxy"] = ",".join(entries)
 
         kwargs: dict = {}
         if IS_WINDOWS:
@@ -401,10 +416,11 @@ class _ManagedServer:
             kwargs["start_new_session"] = True
 
         logger.info(
-            "Starting managed OpenCode server: port=%s workspace=%s permission=%s",
+            "Starting managed OpenCode server: port=%s workspace=%s permission=%s proxy=%s",
             port,
             workspace,
             config.permission_mode,
+            "enabled" if config.proxy else "inherit-env",
         )
         try:
             process = await asyncio.create_subprocess_exec(

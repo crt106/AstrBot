@@ -90,6 +90,7 @@ AGENT_RUNNER_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
         "opencode_permission_mode": "readonly",
         "opencode_permission_reply": "",
         "opencode_model": "",
+        "opencode_model_variant": "",
         "opencode_agent": "",
         "opencode_show_tool_use": True,
         "opencode_expose_astrbot_tools": True,

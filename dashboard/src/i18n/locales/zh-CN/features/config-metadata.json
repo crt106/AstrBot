@@ -103,6 +103,7 @@
           "opencode_permission_mode": { "description": "权限预设" },
           "opencode_permission_reply": { "description": "权限请求自动应答" },
           "opencode_model": { "description": "模型" },
+          "opencode_model_variant": { "description": "模型变体（思考强度）" },
           "opencode_agent": { "description": "Agent" },
           "opencode_show_tool_use": { "description": "显示工具调用过程" },
           "opencode_expose_astrbot_tools": { "description": "暴露 AstrBot 工具" },
@@ -2025,6 +2026,10 @@
       "opencode_model": {
         "description": "模型",
         "hint": "格式为 provider/model，如 anthropic/claude-sonnet-4-5。留空则使用 OpenCode 自身的默认模型。"
+      },
+      "opencode_model_variant": {
+        "description": "模型变体（思考强度）",
+        "hint": "OpenCode 模型变体名称，用于调节思考强度，随每次请求生效。可用取值因模型而异：Anthropic 模型为 high/max，OpenAI 模型为 none/minimal/low/medium/high/xhigh，Google 模型为 low/high。留空使用 OpenCode 默认；填错名称会被服务端静默忽略。"
       },
       "opencode_agent": {
         "description": "Agent",

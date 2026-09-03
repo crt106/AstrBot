@@ -34,6 +34,8 @@ from .constants import (
     OPENCODE_EVENT_SESSION_ERROR,
     OPENCODE_EVENT_SESSION_IDLE,
     OPENCODE_HEARTBEAT_EVENT,
+    OPENCODE_PART_TYPE_REASONING,
+    OPENCODE_PART_TYPE_TEXT,
     OPENCODE_SERVER_READY_EVENT,
     OPENCODE_SESSION_ID_KEY,
     OPENCODE_SESSION_PREFIX,
@@ -55,14 +57,23 @@ else:
 
 ATTACHMENTS_DIRNAME = "attachments"
 READY_BARRIER_TIMEOUT_SEC = 30
-MAX_REPORTED_TOOL_FAILURES = 3
-"""Cap on failed tool calls listed in the reply, to keep IM messages readable."""
 EVENT_POLL_SEC = 2.0
 """Event wait slice, so a completed prompt call is noticed without an idle event."""
 RETRY_BACKOFF_SEC = 2.0
 """Base backoff before retrying a turn that produced nothing at all."""
 SILENT_TURN_MAX_ATTEMPTS = 3
 """Total attempts for a fully silent turn (first try plus two retries)."""
+ANSWER_NUDGE_PROMPT = (
+    "Your previous turn ended after reasoning/tool calls without any final "
+    "reply text. Using the results you already have, write your final reply "
+    "to the user now. Do not call any more tools."
+)
+"""Follow-up prompt for a turn that worked but never wrote a reply.
+
+Unlike the silent-turn retry, tools may already have run, so the original
+prompt must not be replayed; asking for the answer inside the same session
+reuses the tool results without re-executing anything.
+"""
 _STREAM_END = object()
 """Queue sentinel marking the end of the event stream."""
 
@@ -78,8 +89,15 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
     class _TurnState:
         text_blocks: list[str] = field(default_factory=list)
         """Final text, replaced by the prompt response once the turn returns."""
-        delta_text: str = ""
-        """Text assembled from the stream; fallback if the response has none."""
+        part_types: dict[str, str] = field(default_factory=dict)
+        """partID -> part type, learned from message.part.updated events."""
+        part_texts: dict[str, str] = field(default_factory=dict)
+        """partID -> text assembled from that part's deltas, in arrival order.
+
+        Fallback if the prompt response has no text. Reasoning parts stream
+        under the same delta field as text parts, so only entries whose part
+        type is confirmed `text` may ever reach the reply.
+        """
         streamed_chars: int = 0
         tool_names: dict[str, str] = field(default_factory=dict)
         seen_tool_states: set[str] = field(default_factory=set)
@@ -100,6 +118,16 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         """callID -> still-open trace span for that tool call."""
         first_token_time: float = 0.0
         """When the first text or reasoning delta arrived (monotonic clock)."""
+
+        def answer_text_from_deltas(self) -> str:
+            """Join streamed content from parts confirmed as answer text."""
+            blocks = [
+                text
+                for part_id, text in self.part_texts.items()
+                if self.part_types.get(part_id) == OPENCODE_PART_TYPE_TEXT
+                and text.strip()
+            ]
+            return "\n\n".join(blocks)
 
     @override
     async def reset(
@@ -130,6 +158,9 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         self.model_ref = self._parse_model_ref(
             str(provider_config.get("opencode_model", "") or "")
         )
+        self.model_variant = str(
+            provider_config.get("opencode_model_variant", "") or ""
+        ).strip()
         self.show_tool_use = bool(provider_config.get("opencode_show_tool_use", True))
         self.expose_astrbot_tools = bool(
             provider_config.get("opencode_expose_astrbot_tools", True)
@@ -563,6 +594,15 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
                 if not self._turn_was_silent(state):
                     break
 
+            if self._turn_needs_answer_nudge(state):
+                logger.warning(
+                    "OpenCode turn produced reasoning/tool calls but no reply "
+                    "text; nudging the model for a final answer (session=%s).",
+                    self.session_id,
+                )
+                async for response in self._run_turn(state, ANSWER_NUDGE_PROMPT, []):
+                    yield response
+
             yield await self._finalize(state)
         finally:
             if bridge is not None:
@@ -611,17 +651,38 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
     def _turn_was_silent(state: _TurnState) -> bool:
         return not (
             state.text_blocks
-            or state.delta_text
+            or state.part_texts
+            or state.reasoning_text
             or state.tool_names
             or state.error_message
             or state.timed_out
         )
 
+    def _turn_needs_answer_nudge(self, state: _TurnState) -> bool:
+        """A turn that did work but never produced user-visible text.
+
+        Observed with thinking models: the turn reasons and runs tools, then
+        the final assistant message closes without a single text part. The
+        session already holds the tool results, so one follow-up prompt asking
+        for the answer is safe -- unlike the silent-turn retry it does not
+        replay the original prompt, so nothing executes twice.
+        """
+        if self._turn_was_silent(state):
+            return False
+        if state.error_message or state.timed_out:
+            return False
+        if any(block.strip() for block in state.text_blocks):
+            return False
+        return not state.answer_text_from_deltas()
+
     async def _run_turn(
         self, state: _TurnState, prompt_text: str, attachments: list[dict[str, str]]
     ):
         assert self.api_client is not None
-        self.stats.start_time = time.time()
+        if not self.stats.start_time:
+            # Set once: the answer-nudge turn reuses the runner and must not
+            # shift the turn start (time_to_first_token would go negative).
+            self.stats.start_time = time.time()
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.timeout
 
@@ -665,6 +726,7 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
                     model=self.model_ref,
                     agent=self.agent_name,
                     system=(self.req.system_prompt or "").strip(),
+                    variant=self.model_variant,
                     files=attachments or None,
                     timeout=self.timeout,
                 )
@@ -796,23 +858,37 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         if etype == OPENCODE_EVENT_PART_DELTA:
             field_name = str(props.get("field", ""))
             delta = props.get("delta") or ""
+            if not delta:
+                return responses
             if field_name == OPENCODE_DELTA_REASONING_FIELD:
                 # Reasoning never belongs in the reply, but the trace wants it.
-                if delta:
-                    if not state.first_token_time:
-                        state.first_token_time = time.time()
-                    state.reasoning_text += delta
+                if not state.first_token_time:
+                    state.first_token_time = time.time()
+                state.reasoning_text += delta
                 return responses
             if field_name != OPENCODE_DELTA_TEXT_FIELD:
                 # Tool-input deltas share this event; ignore them.
                 return responses
-            if delta:
-                if not state.first_token_time:
-                    state.first_token_time = time.time()
-                state.streamed_chars += len(delta)
-                state.delta_text += delta
-                if self.streaming:
-                    responses.append(self._stream(delta))
+            if not state.first_token_time:
+                state.first_token_time = time.time()
+            # `field` names the part property being appended, and reasoning
+            # parts store their content in a property that is also called
+            # `text`, so the field alone cannot tell answer text from
+            # thinking. Route by the owning part's type, announced by the
+            # message.part.updated event that precedes a part's deltas.
+            part_id = str(props.get("partID", "") or "")
+            part_type = state.part_types.get(part_id, "")
+            if part_type == OPENCODE_PART_TYPE_REASONING:
+                state.reasoning_text += delta
+                return responses
+            state.part_texts[part_id] = state.part_texts.get(part_id, "") + delta
+            if part_type != OPENCODE_PART_TYPE_TEXT:
+                # Unclassified part: keep it out of the reply unless a
+                # part.updated confirms it is answer text.
+                return responses
+            state.streamed_chars += len(delta)
+            if self.streaming:
+                responses.append(self._stream(delta))
             return responses
 
         if etype == OPENCODE_EVENT_PART_UPDATED:
@@ -846,10 +922,25 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
     def _handle_part_update(self, part: dict, state: _TurnState) -> list[AgentResponse]:
         """Map a `message.part.updated` payload to progress output.
 
+        Also the source of truth for part types: the created-part update
+        precedes that part's deltas, letting delta routing separate answer
+        text from reasoning (both stream under `field == "text"`).
+
         Tool lifecycle arrives as repeated updates of the same part, so each
         call is reported once per (callID, status).
         """
-        if part.get("type") != "tool":
+        part_id = str(part.get("id", "") or "")
+        part_type = str(part.get("type", "") or "")
+        if part_id and part_type:
+            state.part_types[part_id] = part_type
+        if part_type == OPENCODE_PART_TYPE_TEXT and part_id in state.part_texts:
+            # The completed-part update carries the full text; prefer it over
+            # delta assembly. Guarded on parts already seen streaming, because
+            # user prompt parts also arrive here and must not be echoed back.
+            full_text = part.get("text")
+            if isinstance(full_text, str) and full_text:
+                state.part_texts[part_id] = full_text
+        if part_type != "tool":
             return []
 
         call_id = str(part.get("callID", "") or "")
@@ -1056,10 +1147,12 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
                 logger.debug("Failed to update OpenCode session usage: %s", e)
 
         text = "\n\n".join(block for block in state.text_blocks if block.strip())
-        if not text and state.delta_text.strip():
-            # Prompt response carried no text (aborted/timed out): fall back to
-            # whatever the stream produced so partial work is not lost.
-            text = state.delta_text
+        if not text:
+            # Prompt response carried no text (aborted/timed out/empty final
+            # message): fall back to streamed parts, but only those confirmed
+            # as answer text -- reasoning streams under the same delta field
+            # and must never reach the chat.
+            text = state.answer_text_from_deltas()
         usage = state.usage if state.usage.total else None
         logger.debug(
             "OpenCode turn finished: session=%s tokens=%s cost=%.6f blocks=%d",
@@ -1079,30 +1172,19 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         notes: list[str] = []
         if state.error_message:
             notes.append(f"OpenCode reported an error: {state.error_message}")
-        # Warn only about tools that were *denied* and never succeeded. This
-        # caveat exists for one situation: a permission rule removes a tool, the
-        # model is refused, and then claims success anyway (observed with weaker
-        # models). Ordinary tool errors that the model worked around are normal
-        # agent behaviour, and flagging those would cry wolf on healthy runs.
-        unrecovered = {
-            tool: reason
+        # Tools denied by the permission preset and never recovered are logged
+        # only: the model may claim success anyway, but IM users should not see
+        # internal tool-call details in the reply.
+        unrecovered = [
+            tool
             for tool, reason in state.failed_tools.items()
             if tool not in state.succeeded_tools and _looks_denied(reason)
-        }
+        ]
         if unrecovered:
-            items = [
-                f"{tool}: {reason}" if reason else tool
-                for tool, reason in list(unrecovered.items())[
-                    :MAX_REPORTED_TOOL_FAILURES
-                ]
-            ]
-            detail = "; ".join(items)
-            hidden = len(unrecovered) - len(items)
-            if hidden > 0:
-                detail += f"; (+{hidden} more)"
-            notes.append(
-                f"Note: {len(unrecovered)} tool(s) never succeeded ({detail}). "
-                f"The answer above may overstate what was actually done."
+            logger.warning(
+                "OpenCode turn finished with denied tool(s) that never "
+                "succeeded: %s. The answer may overstate what was done.",
+                ", ".join(unrecovered),
             )
         if state.timed_out:
             notes.append(

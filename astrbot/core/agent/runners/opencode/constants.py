@@ -40,7 +40,24 @@ OPENCODE_EVENT_SESSION_ERROR = "session.error"
 """Turn failed: ``{sessionID, error}``."""
 
 OPENCODE_DELTA_TEXT_FIELD = "text"
-"""`message.part.delta.field` value carrying assistant text."""
+"""`message.part.delta.field` value naming the part property being appended.
+
+The field is a *property name*, not a content kind: reasoning parts store
+their content in a property that is also called ``text``, so both answer text
+and thinking stream under this same field value. Telling them apart requires
+the owning part's ``type`` (see ``OPENCODE_PART_TYPE_*``), announced by the
+``message.part.updated`` event that precedes a part's deltas.
+"""
 
 OPENCODE_DELTA_REASONING_FIELD = "reasoning"
-"""`message.part.delta.field` value carrying model reasoning."""
+"""`message.part.delta.field` value for servers that label reasoning deltas.
+
+Observed servers stream reasoning under ``field == "text"`` instead (see
+above); this value is kept for versions that do label it explicitly.
+"""
+
+OPENCODE_PART_TYPE_TEXT = "text"
+"""Message part type carrying user-visible answer text."""
+
+OPENCODE_PART_TYPE_REASONING = "reasoning"
+"""Message part type carrying model thinking; must never reach the chat."""
