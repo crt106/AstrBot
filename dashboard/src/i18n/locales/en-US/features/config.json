@@ -109,6 +109,11 @@
         "title": "DeerFlow",
         "summary": "AI conversations are currently handled by DeerFlow.",
         "description": "Connect DeerFlow and configure its runtime parameters."
+      },
+      "opencode": {
+        "title": "OpenCode",
+        "summary": "AI conversations are currently handled by OpenCode.",
+        "description": "Connect OpenCode and configure its runtime parameters."
       }
     }
   },

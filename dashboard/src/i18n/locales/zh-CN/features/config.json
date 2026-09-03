@@ -109,6 +109,11 @@
         "title": "DeerFlow",
         "summary": "当前由 DeerFlow 处理 AI 对话。",
         "description": "连接 DeerFlow 服务并配置它的运行参数。"
+      },
+      "opencode": {
+        "title": "OpenCode",
+        "summary": "当前由 OpenCode 处理 AI 对话。",
+        "description": "连接 OpenCode 服务并配置它的运行参数。"
       }
     }
   },

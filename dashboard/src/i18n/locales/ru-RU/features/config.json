@@ -109,6 +109,11 @@
                 "title": "DeerFlow",
                 "summary": "Диалоги ИИ обрабатываются DeerFlow.",
                 "description": "Подключите DeerFlow и настройте параметры выполнения."
+            },
+            "opencode": {
+                "title": "OpenCode",
+                "summary": "Диалоги ИИ обрабатываются OpenCode.",
+                "description": "Подключите OpenCode и настройте параметры выполнения."
             }
         }
     },
