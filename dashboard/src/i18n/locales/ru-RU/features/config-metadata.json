@@ -189,6 +189,9 @@
             "description": "Настройки OpenCode",
             "agent_runner": {
                 "config": {
+                    "persona_id": {
+                        "description": "Default Persona"
+                    },
                     "opencode_server_mode": {
                         "description": "Server Mode"
                     },

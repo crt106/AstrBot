@@ -80,6 +80,10 @@ AGENT_RUNNER_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
         "proxy": "",
     },
     "opencode": {
+        # Persona consumed by third-party runner persona resolution
+        # (PersonaManager.get_default_persona_v3 / resolve_selected_persona
+        # read `persona_id` from third-party runner configs).
+        "persona_id": "default",
         "opencode_server_mode": "managed",
         "opencode_api_base": "",
         "opencode_workspace_dir": "",

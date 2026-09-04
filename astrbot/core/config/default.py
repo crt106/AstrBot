@@ -3638,6 +3638,12 @@ CONFIG_METADATA_3 = {
                     "agent_runner.runner_type": "opencode",
                 },
                 "items": {
+                    "agent_runner.config.persona_id": {
+                        "description": "默认采用的人格",
+                        "type": "string",
+                        "_special": "select_persona",
+                        "hint": "注入给 OpenCode 会话的默认人格（回答风格与设定）。",
+                    },
                     "agent_runner.config.opencode_server_mode": {
                         "description": "服务端运行模式",
                         "type": "string",

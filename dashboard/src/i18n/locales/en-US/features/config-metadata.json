@@ -84,6 +84,7 @@
     "opencode_runner": {
       "description": "OpenCode Configuration",
       "agent_runner": { "config": {
+        "persona_id": { "description": "Default Persona" },
         "opencode_server_mode": { "description": "Server Mode" },
         "opencode_api_base": { "description": "API Base URL" },
         "opencode_workspace_dir": { "description": "Bot Workspace Directory" },

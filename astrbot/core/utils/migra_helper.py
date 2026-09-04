@@ -276,6 +276,13 @@ def _migrate_agent_runner_config(
                 runner_config = _copy_provider_config(runner_type, provider)
             else:
                 runner_config = get_agent_runner_config_default(runner_type)
+            # Third-party runners resolve the default persona from
+            # agent_runner.config.persona_id (see PersonaManager), so the
+            # legacy default_personality selection must be carried over
+            # instead of being dropped with the other legacy keys.
+            legacy_persona_id = provider_settings.get("default_personality", "")
+            if isinstance(legacy_persona_id, str) and legacy_persona_id:
+                runner_config["persona_id"] = legacy_persona_id
 
         config["agent_runner"] = {
             "runner_type": runner_type,

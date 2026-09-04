@@ -93,6 +93,7 @@
       "description": "OpenCode 配置",
       "agent_runner": {
         "config": {
+          "persona_id": { "description": "默认采用的人格" },
           "opencode_server_mode": { "description": "服务端运行模式" },
           "opencode_api_base": { "description": "API Base URL" },
           "opencode_workspace_dir": { "description": "机器人工作目录" },
