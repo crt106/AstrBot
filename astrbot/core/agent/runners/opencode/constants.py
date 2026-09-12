@@ -61,3 +61,19 @@ OPENCODE_PART_TYPE_TEXT = "text"
 
 OPENCODE_PART_TYPE_REASONING = "reasoning"
 """Message part type carrying model thinking; must never reach the chat."""
+
+OPENCODE_REPLY_FORMAT_RULE = (
+    "Reply formatting: when your answer needs a line break, write a real "
+    "newline character. Never write literal backslash-n (\\n) or backslash-r "
+    "escape sequences in the reply text -- the messenger shows them to the "
+    "user as raw text and cannot turn them into real line breaks."
+)
+"""Appended to every prompt's system field.
+
+Coding-agent runtimes (OpenCode and the models behind them) habitually write
+``\\n`` as two literal characters where a line break is meant; IM channels
+display those as visible "\\n" litter and their per-line message splitting
+never sees a break. Prompting alone is not a guarantee -- the runner also
+normalizes its final reply (see `_literal_escapes_to_newlines`) -- but it keeps
+most replies naturally multi-line instead of repaired after the fact.
+"""

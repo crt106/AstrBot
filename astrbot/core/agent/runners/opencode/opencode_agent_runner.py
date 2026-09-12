@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import re
 import sys
 import time
 import typing as T
@@ -36,6 +37,7 @@ from .constants import (
     OPENCODE_HEARTBEAT_EVENT,
     OPENCODE_PART_TYPE_REASONING,
     OPENCODE_PART_TYPE_TEXT,
+    OPENCODE_REPLY_FORMAT_RULE,
     OPENCODE_SERVER_READY_EVENT,
     OPENCODE_SESSION_ID_KEY,
     OPENCODE_SESSION_PREFIX,
@@ -536,6 +538,19 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         # user text stays exactly what the user wrote.
         return self.req.prompt or ""
 
+    def _system_prompt_with_format_rule(self) -> str:
+        """The persona system prompt plus the reply-formatting rule.
+
+        The rule rides on the per-request `system` field, so it reaches
+        OpenCode even when the persona is empty and the workspace carries no
+        AGENTS.md of ours. Prompting alone cannot guarantee the model obeys;
+        `_literal_escapes_to_newlines` normalizes the final reply regardless.
+        """
+        base = (self.req.system_prompt or "").strip()
+        if not base:
+            return OPENCODE_REPLY_FORMAT_RULE
+        return f"{base}\n\n{OPENCODE_REPLY_FORMAT_RULE}"
+
     def _stream(self, text: str) -> AgentResponse:
         return AgentResponse(
             type="streaming_delta",
@@ -725,7 +740,7 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
                     text=prompt_text,
                     model=self.model_ref,
                     agent=self.agent_name,
-                    system=(self.req.system_prompt or "").strip(),
+                    system=self._system_prompt_with_format_rule(),
                     variant=self.model_variant,
                     files=attachments or None,
                     timeout=self.timeout,
@@ -1153,6 +1168,15 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
             # as answer text -- reasoning streams under the same delta field
             # and must never reach the chat.
             text = state.answer_text_from_deltas()
+        if text:
+            raw_text = text
+            text = _literal_escapes_to_newlines(text)
+            if text != raw_text:
+                logger.debug(
+                    "OpenCode reply contained literal newline escapes; "
+                    "normalized to real line breaks (session=%s).",
+                    self.session_id,
+                )
         usage = state.usage if state.usage.total else None
         logger.debug(
             "OpenCode turn finished: session=%s tokens=%s cost=%.6f blocks=%d",
@@ -1216,6 +1240,50 @@ _DENIAL_SIGNATURES = (
     "unable to read",
     "unable to edit",
 )
+
+
+_FENCED_CODE_BLOCK_SPLIT_RE = re.compile(r"(```.*?(?:```|\Z))", re.DOTALL)
+"""Splits a reply into alternating (prose, fenced-code-block) parts.
+
+The fence group captures so ``re.split`` keeps the block at odd indices; an
+unclosed fence still protects everything after it.
+"""
+
+_LITERAL_ESCAPED_NEWLINE_RE = re.compile(r"(?<!\\)\\n(?![A-Za-z0-9])")
+_LITERAL_ESCAPED_CRLF_RE = re.compile(r"(?<!\\)\\r\\n(?![A-Za-z0-9])")
+_LITERAL_ESCAPED_CR_RE = re.compile(r"(?<!\\)\\r(?![A-Za-z0-9])")
+
+
+def _literal_escapes_to_newlines(text: str) -> str:
+    """Turn literal ``\\n`` / ``\\r\\n`` escape sequences into real newlines.
+
+    Coding-agent models sometimes write the two characters backslash + n
+    where a line break is meant (a habit the OpenCode runtime makes visible
+    in IM replies), and per-line message splitting then never sees a break.
+    Deliberately conservative so code-flavoured prose survives:
+
+    - fenced code blocks are kept verbatim;
+    - ``\\\\n`` (an escaped backslash followed by n) is left alone;
+    - a sequence immediately followed by an ASCII letter or digit is left
+      alone, so Windows paths like ``C:\\newfolder`` and words like
+      ``\\note`` are not mangled.
+    """
+    if "\\" not in text:
+        return text
+    parts = _FENCED_CODE_BLOCK_SPLIT_RE.split(text)
+    cleaned: list[str] = []
+    changed = False
+    for index, part in enumerate(parts):
+        if index % 2:  # fenced code block
+            cleaned.append(part)
+            continue
+        new_part = _LITERAL_ESCAPED_CRLF_RE.sub("\n", part)
+        new_part = _LITERAL_ESCAPED_NEWLINE_RE.sub("\n", new_part)
+        new_part = _LITERAL_ESCAPED_CR_RE.sub("\n", new_part)
+        if new_part != part:
+            changed = True
+        cleaned.append(new_part)
+    return "".join(cleaned) if changed else text
 
 
 def _looks_denied(reason: str) -> bool:

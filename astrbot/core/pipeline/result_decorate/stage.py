@@ -123,6 +123,46 @@ class ResultDecorateStage(Stage):
                 result.append(seg)
         return result if result else [text]
 
+    def _split_text_by_regex(self, text: str) -> list[str]:
+        """使用配置的正则分段文本，非法正则回退到默认按句末标点分段"""
+        try:
+            return re.findall(self.regex, text, re.DOTALL | re.MULTILINE)
+        except re.error:
+            logger.error(
+                "Invalid segmented-reply regular expression; "
+                "using the default segmentation method: "
+                f"{traceback.format_exc()}",
+            )
+            return re.findall(
+                r".*?[。？！~…]+|.+$",
+                text,
+                re.DOTALL | re.MULTILINE,
+            )
+
+    def _clean_segments(self, segments: list[str]) -> list[str]:
+        """段内按真实换行再拆分，套用过滤规则并去掉首尾空白
+
+        多行回复（LLM 常用真实换行分句）不拆的话会整段挤在同一条消息里，
+        这里把换行也当作分段边界。
+        """
+        pieces: list[str] = []
+        for seg in segments:
+            for piece in seg.split("\n"):
+                if self.content_cleanup_rule:
+                    try:
+                        piece = re.sub(self.content_cleanup_rule, "", piece)
+                    except re.error:
+                        logger.error(
+                            "The segmented-reply filter expression "
+                            "failed, so the text could not be filtered: "
+                            f"{traceback.format_exc()}"
+                        )
+                        self.content_cleanup_rule = None
+                piece = piece.strip()
+                if piece:
+                    pieces.append(piece)
+        return pieces
+
     async def process(
         self,
         event: AstrMessageEvent,
@@ -222,45 +262,17 @@ class ResultDecorateStage(Stage):
                                 new_chain.append(comp)
                                 continue
 
-                            # 根据 split_mode 选择分段方式
+                            # 根据 split_mode 选择分段方式（段内再按真实换行拆分）
                             if self.split_mode == "words":
                                 split_response = self._split_text_by_words(comp.text)
                             else:  # regex 模式
-                                try:
-                                    split_response = re.findall(
-                                        self.regex,
-                                        comp.text,
-                                        re.DOTALL | re.MULTILINE,
-                                    )
-                                except re.error:
-                                    logger.error(
-                                        "Invalid segmented-reply regular expression; "
-                                        "using the default segmentation method: "
-                                        f"{traceback.format_exc()}",
-                                    )
-                                    split_response = re.findall(
-                                        r".*?[。？！~…]+|.+$",
-                                        comp.text,
-                                        re.DOTALL | re.MULTILINE,
-                                    )
+                                split_response = self._split_text_by_regex(comp.text)
 
                             if not split_response:
                                 new_chain.append(comp)
                                 continue
-                            for seg in split_response:
-                                if self.content_cleanup_rule:
-                                    try:
-                                        seg = re.sub(self.content_cleanup_rule, "", seg)
-                                    except re.error:
-                                        logger.error(
-                                            "The segmented-reply filter expression "
-                                            "failed, so the text could not be filtered: "
-                                            f"{traceback.format_exc()}"
-                                        )
-                                        self.content_cleanup_rule = None
-                                seg = seg.strip()
-                                if seg:
-                                    new_chain.append(Plain(seg))
+                            for seg in self._clean_segments(split_response):
+                                new_chain.append(Plain(seg))
                         else:
                             # 非 Plain 类型的消息段不分段
                             new_chain.append(comp)
