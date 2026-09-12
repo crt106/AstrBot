@@ -1,4 +1,4 @@
-﻿{
+﻿﻿{
     "knowledgeBaseSelector": {
         "notSelected": "Не выбрано",
         "buttonText": "Выбрать базу знаний...",
@@ -146,5 +146,11 @@
         "confirmDeleteButton": "Удалить",
         "confirmAction": "Подтверждение действия",
         "confirmApplyMessage": "Вы уверены, что хотите сохранить изменения в '{name}' и сделать его активным шаблоном?"
+    },
+    "opencodeModelSelector": {
+        "placeholder": "provider/model — выберите из списка или введите вручную",
+        "refresh": "Получить актуальный список моделей",
+        "loadFailed": "Не удалось получить список моделей",
+        "defaultTag": "по умолчанию"
     }
 }

@@ -187,6 +187,72 @@ class OpencodeAPIClient:
                 models.append((str(provider_id), str(model_id)))
         return models
 
+    async def list_provider_catalog(self, timeout: float = 15) -> dict[str, Any]:
+        """Return the server's provider/model catalog in a normalized shape.
+
+        Reads ``GET /config/providers`` — the same listing the OpenCode TUI
+        model picker shows, including providers a ``/api/model`` walk may miss.
+        The result is safe for direct UI consumption: model ids are sorted,
+        display names resolved, and per-model variants flattened to names.
+
+        Returns ``{"providers": [{"id", "name", "models": [{"id", "name",
+        "variants"}]}], "default": {providerID: modelID}}``, or ``{}`` when the
+        call fails (empty also covers a registry that has not finished
+        loading — callers must treat that as "unknown", not "invalid").
+        """
+        try:
+            data = await self._request_json(
+                method="GET",
+                path="/config/providers",
+                operation="list provider catalog",
+                timeout=timeout,
+                ok_statuses=(200,),
+            )
+        except Exception as e:
+            logger.debug("OpenCode list_provider_catalog failed: %s", e)
+            return {}
+        if not isinstance(data, dict):
+            return {}
+
+        providers_out: list[dict[str, Any]] = []
+        for provider in data.get("providers") or []:
+            if not isinstance(provider, dict) or not provider.get("id"):
+                continue
+            models: list[dict[str, Any]] = []
+            for model_id, model in (provider.get("models") or {}).items():
+                if not isinstance(model, dict):
+                    continue
+                raw_variants = model.get("variants")
+                if isinstance(raw_variants, dict):
+                    variants = [str(v) for v in raw_variants.keys()]
+                elif isinstance(raw_variants, list):
+                    variants = [str(v) for v in raw_variants]
+                else:
+                    variants = []
+                models.append(
+                    {
+                        "id": str(model_id),
+                        "name": str(model.get("name") or model_id),
+                        "variants": sorted(variants),
+                    }
+                )
+            models.sort(key=lambda m: m["id"])
+            providers_out.append(
+                {
+                    "id": str(provider["id"]),
+                    "name": str(provider.get("name") or provider["id"]),
+                    "models": models,
+                }
+            )
+        providers_out.sort(key=lambda p: p["id"])
+
+        raw_defaults = data.get("default")
+        defaults: dict[str, str] = {}
+        if isinstance(raw_defaults, dict):
+            for provider_id, model_id in raw_defaults.items():
+                defaults[str(provider_id)] = str(model_id)
+        return {"providers": providers_out, "default": defaults}
+
     async def create_session(
         self,
         *,

@@ -1071,6 +1071,32 @@ export const subagentApi = {
   },
 };
 
+export interface OpencodeCatalogModel {
+  id: string;
+  name: string;
+  variants: string[];
+}
+
+export interface OpencodeCatalogProvider {
+  id: string;
+  name: string;
+  models: OpencodeCatalogModel[];
+}
+
+export interface OpencodeModelCatalog {
+  providers: OpencodeCatalogProvider[];
+  default: Record<string, string>;
+}
+
+export const agentRunnerApi = {
+  listOpencodeModels(config?: AxiosRequestConfig) {
+    return apiV1Client.get<ApiEnvelope<OpencodeModelCatalog>>(
+      '/agent_runner/opencode/models',
+      config,
+    );
+  },
+};
+
 export const commandApi = {
   list(configId?: string) {
     return typed<CommandListData>(

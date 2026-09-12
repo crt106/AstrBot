@@ -3711,7 +3711,8 @@ CONFIG_METADATA_3 = {
                     "agent_runner.config.opencode_model": {
                         "description": "模型",
                         "type": "string",
-                        "hint": "格式为 provider/model，如 anthropic/claude-sonnet-4-5。留空则使用 OpenCode 自身的默认模型。",
+                        "_special": "select_opencode_model",
+                        "hint": "格式为 provider/model，可下拉选择，也可手动输入。留空则使用 OpenCode 自身的默认模型。列表为空时可点击刷新，或检查 OpenCode 服务是否已启动。",
                     },
                     "agent_runner.config.opencode_model_variant": {
                         "description": "模型变体（思考强度）",

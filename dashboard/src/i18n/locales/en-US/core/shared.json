@@ -145,5 +145,11 @@
     "confirmDeleteButton": "Confirm Delete",
     "confirmAction": "Confirm Action",
     "confirmApplyMessage": "Are you sure you want to save changes to '{name}' and set it as the active template?"
+  },
+  "opencodeModelSelector": {
+    "placeholder": "provider/model — pick from the list or type to override",
+    "refresh": "Fetch the latest model list",
+    "loadFailed": "Failed to fetch the model list",
+    "defaultTag": "default"
   }
 }
