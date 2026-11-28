@@ -114,6 +114,11 @@
         "title": "OpenCode",
         "summary": "AI conversations are currently handled by OpenCode.",
         "description": "Connect OpenCode and configure its runtime parameters."
+      },
+      "antigravity": {
+        "title": "Antigravity",
+        "summary": "AI conversations are currently handled by Antigravity (agy).",
+        "description": "Connect the Google Antigravity CLI (ACP protocol) and configure its runtime parameters."
       }
     }
   },

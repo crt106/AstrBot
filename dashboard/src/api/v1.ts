@@ -1088,10 +1088,21 @@ export interface OpencodeModelCatalog {
   default: Record<string, string>;
 }
 
+export interface AntigravityModelCatalog {
+  models: string[];
+  default: string;
+}
+
 export const agentRunnerApi = {
   listOpencodeModels(config?: AxiosRequestConfig) {
     return apiV1Client.get<ApiEnvelope<OpencodeModelCatalog>>(
       '/agent_runner/opencode/models',
+      config,
+    );
+  },
+  listAntigravityModels(config?: AxiosRequestConfig) {
+    return apiV1Client.get<ApiEnvelope<AntigravityModelCatalog>>(
+      '/agent_runner/antigravity/models',
       config,
     );
   },

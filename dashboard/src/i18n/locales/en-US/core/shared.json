@@ -151,5 +151,11 @@
     "refresh": "Fetch the latest model list",
     "loadFailed": "Failed to fetch the model list",
     "defaultTag": "default"
+  },
+  "antigravityModelSelector": {
+    "placeholder": "model slug — pick from the list or type to override",
+    "refresh": "Fetch the latest model list",
+    "loadFailed": "Failed to fetch the model list",
+    "defaultTag": "default"
   }
 }

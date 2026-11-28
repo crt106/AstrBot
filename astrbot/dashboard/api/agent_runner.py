@@ -8,9 +8,21 @@ every prompt with a ProviderModelNotFoundError).
 
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, Depends, Request
 
-from astrbot.core import astrbot_config
+from astrbot.core import astrbot_config, logger
+from astrbot.core.agent.runners.antigravity.acp_connection import (
+    ensure_connection,
+)
+from astrbot.core.agent.runners.antigravity.acp_connection import (
+    parse_server_config as parse_antigravity_config,
+)
+from astrbot.core.agent.runners.antigravity.constants import (
+    ANTIGRAVITY_KNOWN_MODELS,
+    ANTIGRAVITY_PROVIDER_TYPE,
+)
 from astrbot.core.agent.runners.opencode.constants import OPENCODE_PROVIDER_TYPE
 from astrbot.core.agent.runners.opencode.opencode_api_client import OpencodeAPIClient
 from astrbot.core.agent.runners.opencode.opencode_server_manager import (
@@ -22,6 +34,8 @@ from astrbot.dashboard.responses import ApiError, ok
 from .auth import AuthContext, require_scope
 
 router = APIRouter(tags=["Agent Runner"])
+
+_ANTIGRAVITY_MODEL_CACHE_TTL_SEC = 60.0
 
 
 async def require_system_scope(request: Request) -> AuthContext:
@@ -63,3 +77,63 @@ async def list_opencode_models(
     finally:
         await client.close()
     return ok(catalog)
+
+
+@router.get("/agent_runner/antigravity/models")
+async def list_antigravity_models(
+    _auth: AuthContext = Depends(require_system_scope),
+) -> dict:
+    """List the model slugs the managed `agy acp` process offers.
+
+    Reuses the connection's cached model catalog when fresh (avoiding leaked
+    scratch sessions on agy versions without `session/delete`), otherwise opens
+    a scratch session to query the live catalog. Falls back to the statically
+    known slugs when the CLI cannot start.
+    """
+    runner = astrbot_config.get("agent_runner") or {}
+    if runner.get("runner_type") != ANTIGRAVITY_PROVIDER_TYPE:
+        # The WebUI mounts the model picker the moment the runner is switched
+        # in the dialog, before the config is saved and the runner is live.
+        # Serve the static list so the picker works during that window instead
+        # of failing with a 409.
+        return ok({"models": list(ANTIGRAVITY_KNOWN_MODELS), "default": ""})
+
+    server_config = parse_antigravity_config(runner.get("config") or {})
+    session_id = ""
+    connection = None
+    models: list[str] = []
+    default = ""
+    try:
+        connection = await ensure_connection(server_config)
+        if (
+            connection.cached_models
+            and (time.time() - connection.cached_models_at)
+            < _ANTIGRAVITY_MODEL_CACHE_TTL_SEC
+        ):
+            models = list(connection.cached_models)
+            default = connection.cached_default_model
+        else:
+            response = await connection.new_session()
+            session_id = response.session_id
+            models = list(connection.cached_models)
+            default = connection.cached_default_model
+            if not models:
+                for option in response.config_options or []:
+                    if option.id == "model":
+                        models = [entry.value for entry in (option.options or [])]
+                        default = option.current_value or ""
+                        break
+    except Exception as e:
+        logger.warning("Live Antigravity model catalog failed: %s", e)
+    finally:
+        if session_id and connection is not None and connection.conn is not None:
+            try:
+                await connection.conn.delete_session(session_id)
+            except Exception as e:
+                logger.debug("Failed to delete the Antigravity scratch session: %s", e)
+
+    if not models:
+        models = list(ANTIGRAVITY_KNOWN_MODELS)
+        if default and default not in models:
+            models.insert(0, default)
+    return ok({"models": models, "default": default})

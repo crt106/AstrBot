@@ -3,7 +3,15 @@ from __future__ import annotations
 import copy
 from typing import Any
 
-AGENT_RUNNER_TYPES = ("local", "dify", "coze", "dashscope", "deerflow", "opencode")
+AGENT_RUNNER_TYPES = (
+    "local",
+    "dify",
+    "coze",
+    "dashscope",
+    "deerflow",
+    "opencode",
+    "antigravity",
+)
 THIRD_PARTY_AGENT_RUNNER_TYPES = AGENT_RUNNER_TYPES[1:]
 
 AGENT_RUNNER_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
@@ -109,6 +117,26 @@ AGENT_RUNNER_CONFIG_DEFAULTS: dict[str, dict[str, Any]] = {
         "opencode_auth_header": "",
         "timeout": 600,
         "proxy": "",
+    },
+    "antigravity": {
+        # Persona consumed by third-party runner persona resolution
+        # (PersonaManager.get_default_persona_v3 / resolve_selected_persona
+        # read `persona_id` from third-party runner configs).
+        "persona_id": "default",
+        "antigravity_executable": "agy",
+        "antigravity_workspace_dir": "",
+        "antigravity_model": "",
+        "antigravity_thought_level": "",
+        "antigravity_permission_mode": "accept-edits",
+        "antigravity_permission_reply": "",
+        "antigravity_show_tool_use": True,
+        "antigravity_expose_astrbot_tools": True,
+        "antigravity_stateless": False,
+        "antigravity_session_idle_reset_sec": 1800,
+        "antigravity_session_max_input_tokens": 60000,
+        "antigravity_startup_timeout": 30,
+        "antigravity_extra_args": [],
+        "timeout": 600,
     },
 }
 

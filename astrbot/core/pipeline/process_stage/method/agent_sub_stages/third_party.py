@@ -4,6 +4,10 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from typing import TYPE_CHECKING
 
 from astrbot.core import logger
+from astrbot.core.agent.runners.antigravity.antigravity_agent_runner import (
+    AntigravityAgentRunner,
+)
+from astrbot.core.agent.runners.antigravity.constants import ANTIGRAVITY_PROVIDER_TYPE
 from astrbot.core.agent.runners.coze.coze_agent_runner import CozeAgentRunner
 from astrbot.core.agent.runners.dashscope.dashscope_agent_runner import (
     DashscopeAgentRunner,
@@ -42,7 +46,7 @@ from astrbot.core.provider.entities import (
 from astrbot.core.star.star_handler import EventType
 from astrbot.core.utils.config_number import coerce_int_config
 from astrbot.core.utils.metrics import Metric
-from astrbot.core.utils.trace import _current_span
+from astrbot.core.utils.trace import _current_span, reset_current_span
 
 from .....astr_agent_context import AgentContextWrapper, AstrAgentContext
 from ....context import PipelineContext, call_event_hook
@@ -452,6 +456,8 @@ class ThirdPartyAgentSubStage(Stage):
             runner = DeerFlowAgentRunner[AstrAgentContext]()
         elif self.runner_type == OPENCODE_PROVIDER_TYPE:
             runner = OpencodeAgentRunner[AstrAgentContext]()
+        elif self.runner_type == ANTIGRAVITY_PROVIDER_TYPE:
+            runner = AntigravityAgentRunner[AstrAgentContext]()
         else:
             raise ValueError(
                 f"Unsupported third party agent runner type: {self.runner_type}",
@@ -491,6 +497,7 @@ class ThirdPartyAgentSubStage(Stage):
             provider=self.runner_type,
             model=(
                 self.runner_config.get("opencode_model")
+                or self.runner_config.get("antigravity_model")
                 or self.runner_config.get("deerflow_model_name")
                 or ""
             ),
@@ -516,16 +523,41 @@ class ThirdPartyAgentSubStage(Stage):
                 stream_watchdog_task.cancel()
 
         try:
-            await runner.reset(
-                request=req,
-                run_context=AgentContextWrapper(
-                    context=astr_agent_ctx,
-                    tool_call_timeout=120,
-                ),
-                agent_hooks=MAIN_AGENT_HOOKS,
-                provider_config=self.runner_config,
-                streaming=streaming_response,
-            )
+            try:
+                await runner.reset(
+                    request=req,
+                    run_context=AgentContextWrapper(
+                        context=astr_agent_ctx,
+                        tool_call_timeout=120,
+                    ),
+                    agent_hooks=MAIN_AGENT_HOOKS,
+                    provider_config=self.runner_config,
+                    streaming=streaming_response,
+                )
+            except Exception as e:
+                logger.error(
+                    "Third party agent runner reset failed (%s): %s",
+                    self.runner_type,
+                    e,
+                    exc_info=True,
+                )
+                err_msg = custom_error_message or (
+                    f"Error occurred during AI initialization.\n"
+                    f"Error Type: {type(e).__name__} (3rd party)\n"
+                    f"Error Message: {e}"
+                )
+                llm_agent_span.set_output(response=err_msg)
+                llm_agent_span.finish(status="error", error=str(e))
+                event.trace.set_output(response=err_msg)
+                event.set_extra(THIRD_PARTY_RUNNER_ERROR_EXTRA_KEY, True)
+                event.set_result(
+                    MessageEventResult(
+                        chain=MessageChain().message(err_msg).chain or [],
+                        result_content_type=ResultContentType.AGENT_RUNNER_ERROR,
+                    )
+                )
+                yield
+                return
 
             if streaming_used:
                 stream_watchdog_task = _start_stream_watchdog(
@@ -564,7 +596,7 @@ class ThirdPartyAgentSubStage(Stage):
             # the stream was never consumed.
             if llm_agent_span.finished_at is None:
                 llm_agent_span.finish(status="error")
-            _current_span.reset(_llm_span_token)
+            reset_current_span(_llm_span_token)
 
         asyncio.create_task(
             Metric.upload(

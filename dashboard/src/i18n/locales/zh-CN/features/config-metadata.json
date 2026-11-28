@@ -19,7 +19,8 @@
             "Coze",
             "阿里云百炼应用",
             "DeerFlow",
-            "OpenCode"
+            "OpenCode",
+            "Antigravity"
           ]
         }
       }
@@ -28,14 +29,30 @@
       "description": "Dify 配置",
       "agent_runner": {
         "config": {
-          "dify_api_type": { "description": "应用类型" },
-          "dify_api_key": { "description": "API Key" },
-          "dify_api_base": { "description": "API Base URL" },
-          "dify_workflow_output_key": { "description": "Workflow 输出变量名" },
-          "dify_query_input_key": { "description": "Prompt 输入变量名" },
-          "variables": { "description": "变量" },
-          "timeout": { "description": "超时时间（秒）" },
-          "proxy": { "description": "代理地址" }
+          "dify_api_type": {
+            "description": "应用类型"
+          },
+          "dify_api_key": {
+            "description": "API Key"
+          },
+          "dify_api_base": {
+            "description": "API Base URL"
+          },
+          "dify_workflow_output_key": {
+            "description": "Workflow 输出变量名"
+          },
+          "dify_query_input_key": {
+            "description": "Prompt 输入变量名"
+          },
+          "variables": {
+            "description": "变量"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          },
+          "proxy": {
+            "description": "代理地址"
+          }
         }
       }
     },
@@ -43,12 +60,24 @@
       "description": "Coze 配置",
       "agent_runner": {
         "config": {
-          "coze_api_key": { "description": "API Key" },
-          "bot_id": { "description": "Bot ID" },
-          "coze_api_base": { "description": "API Base URL" },
-          "auto_save_history": { "description": "由 Coze 管理对话记录" },
-          "timeout": { "description": "超时时间（秒）" },
-          "proxy": { "description": "代理地址" }
+          "coze_api_key": {
+            "description": "API Key"
+          },
+          "bot_id": {
+            "description": "Bot ID"
+          },
+          "coze_api_base": {
+            "description": "API Base URL"
+          },
+          "auto_save_history": {
+            "description": "由 Coze 管理对话记录"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          },
+          "proxy": {
+            "description": "代理地址"
+          }
         }
       }
     },
@@ -56,17 +85,35 @@
       "description": "阿里云百炼应用配置",
       "agent_runner": {
         "config": {
-          "dashscope_app_type": { "description": "应用类型" },
-          "dashscope_api_key": { "description": "API Key" },
-          "dashscope_app_id": { "description": "应用 ID" },
-          "rag_options": {
-            "pipeline_ids": { "description": "知识库 Pipeline ID" },
-            "file_ids": { "description": "文件 ID" },
-            "output_reference": { "description": "输出引用" }
+          "dashscope_app_type": {
+            "description": "应用类型"
           },
-          "variables": { "description": "变量" },
-          "timeout": { "description": "超时时间（秒）" },
-          "proxy": { "description": "代理地址" }
+          "dashscope_api_key": {
+            "description": "API Key"
+          },
+          "dashscope_app_id": {
+            "description": "应用 ID"
+          },
+          "rag_options": {
+            "pipeline_ids": {
+              "description": "知识库 Pipeline ID"
+            },
+            "file_ids": {
+              "description": "文件 ID"
+            },
+            "output_reference": {
+              "description": "输出引用"
+            }
+          },
+          "variables": {
+            "description": "变量"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          },
+          "proxy": {
+            "description": "代理地址"
+          }
         }
       }
     },
@@ -74,18 +121,42 @@
       "description": "DeerFlow 配置",
       "agent_runner": {
         "config": {
-          "deerflow_api_base": { "description": "API Base URL" },
-          "deerflow_api_key": { "description": "API Key" },
-          "deerflow_auth_header": { "description": "Authorization Header" },
-          "deerflow_assistant_id": { "description": "Assistant ID" },
-          "deerflow_model_name": { "description": "模型名称覆盖" },
-          "deerflow_thinking_enabled": { "description": "启用思考模式" },
-          "deerflow_plan_mode": { "description": "启用计划模式" },
-          "deerflow_subagent_enabled": { "description": "启用子智能体" },
-          "deerflow_max_concurrent_subagents": { "description": "子智能体最大并发数" },
-          "deerflow_recursion_limit": { "description": "递归深度上限" },
-          "timeout": { "description": "超时时间（秒）" },
-          "proxy": { "description": "代理地址" }
+          "deerflow_api_base": {
+            "description": "API Base URL"
+          },
+          "deerflow_api_key": {
+            "description": "API Key"
+          },
+          "deerflow_auth_header": {
+            "description": "Authorization Header"
+          },
+          "deerflow_assistant_id": {
+            "description": "Assistant ID"
+          },
+          "deerflow_model_name": {
+            "description": "模型名称覆盖"
+          },
+          "deerflow_thinking_enabled": {
+            "description": "启用思考模式"
+          },
+          "deerflow_plan_mode": {
+            "description": "启用计划模式"
+          },
+          "deerflow_subagent_enabled": {
+            "description": "启用子智能体"
+          },
+          "deerflow_max_concurrent_subagents": {
+            "description": "子智能体最大并发数"
+          },
+          "deerflow_recursion_limit": {
+            "description": "递归深度上限"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          },
+          "proxy": {
+            "description": "代理地址"
+          }
         }
       }
     },
@@ -93,32 +164,169 @@
       "description": "OpenCode 配置",
       "agent_runner": {
         "config": {
-          "persona_id": { "description": "默认采用的人格" },
-          "opencode_server_mode": { "description": "服务端运行模式" },
-          "opencode_api_base": { "description": "API Base URL" },
-          "opencode_workspace_dir": { "description": "机器人工作目录" },
-          "opencode_executable": { "description": "可执行文件" },
-          "opencode_hostname": { "description": "监听地址" },
-          "opencode_port": { "description": "监听端口" },
-          "opencode_startup_timeout": { "description": "启动超时（秒）" },
-          "opencode_permission_mode": { "description": "权限预设" },
-          "opencode_permission_reply": { "description": "权限请求自动应答" },
-          "opencode_model": { "description": "模型" },
-          "opencode_model_variant": { "description": "模型变体（思考强度）" },
-          "opencode_agent": { "description": "Agent" },
-          "opencode_show_tool_use": { "description": "显示工具调用过程" },
-          "opencode_expose_astrbot_tools": { "description": "暴露 AstrBot 工具" },
-          "opencode_stateless": { "description": "每轮新建会话" },
-          "opencode_session_idle_reset_sec": { "description": "会话空闲自动重置（秒）" },
-          "opencode_session_max_input_tokens": { "description": "会话输入 token 重置阈值" },
-          "opencode_pure_mode": { "description": "禁用外部插件" },
-          "opencode_log_level": { "description": "服务日志级别" },
-          "opencode_extra_args": { "description": "额外启动参数" },
-          "opencode_username": { "description": "Basic Auth 用户名" },
-          "opencode_password": { "description": "Basic Auth 密码" },
-          "opencode_auth_header": { "description": "Authorization Header" },
-          "timeout": { "description": "超时时间（秒）" },
-          "proxy": { "description": "代理地址" }
+          "persona_id": {
+            "description": "默认采用的人格"
+          },
+          "opencode_server_mode": {
+            "description": "服务端运行模式"
+          },
+          "opencode_api_base": {
+            "description": "API Base URL"
+          },
+          "opencode_workspace_dir": {
+            "description": "机器人工作目录"
+          },
+          "opencode_executable": {
+            "description": "可执行文件"
+          },
+          "opencode_hostname": {
+            "description": "监听地址"
+          },
+          "opencode_port": {
+            "description": "监听端口"
+          },
+          "opencode_startup_timeout": {
+            "description": "启动超时（秒）"
+          },
+          "opencode_permission_mode": {
+            "description": "权限预设"
+          },
+          "opencode_permission_reply": {
+            "description": "权限请求自动应答"
+          },
+          "opencode_model": {
+            "description": "模型"
+          },
+          "opencode_model_variant": {
+            "description": "模型变体（思考强度）"
+          },
+          "opencode_agent": {
+            "description": "Agent"
+          },
+          "opencode_show_tool_use": {
+            "description": "显示工具调用过程"
+          },
+          "opencode_expose_astrbot_tools": {
+            "description": "暴露 AstrBot 工具"
+          },
+          "opencode_stateless": {
+            "description": "每轮新建会话"
+          },
+          "opencode_session_idle_reset_sec": {
+            "description": "会话空闲自动重置（秒）"
+          },
+          "opencode_session_max_input_tokens": {
+            "description": "会话输入 token 重置阈值"
+          },
+          "opencode_pure_mode": {
+            "description": "禁用外部插件"
+          },
+          "opencode_log_level": {
+            "description": "服务日志级别"
+          },
+          "opencode_extra_args": {
+            "description": "额外启动参数"
+          },
+          "opencode_username": {
+            "description": "Basic Auth 用户名"
+          },
+          "opencode_password": {
+            "description": "Basic Auth 密码"
+          },
+          "opencode_auth_header": {
+            "description": "Authorization Header"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          },
+          "proxy": {
+            "description": "代理地址"
+          }
+        }
+      }
+    },
+    "antigravity_runner": {
+      "description": "Antigravity 配置",
+      "agent_runner": {
+        "config": {
+          "persona_id": {
+            "description": "默认采用的人格",
+            "hint": "注入给 Antigravity 会话的默认人格（回答风格与设定），通过工作目录的 GEMINI.md 生效。"
+          },
+          "antigravity_executable": {
+            "description": "可执行文件",
+            "hint": "agy 命令名或绝对路径。留空默认 `agy`，会在 PATH 中查找（Windows 下自动匹配 agy.exe）。"
+          },
+          "antigravity_workspace_dir": {
+            "description": "机器人工作目录",
+            "hint": "Antigravity 运行的专属工作目录。留空则使用 data/workspaces/antigravity。人格与工具桥脚本都写在该目录下。"
+          },
+          "antigravity_model": {
+            "description": "模型",
+            "hint": "可下拉选择，也可手动输入。留空使用 agy 默认模型（当前为 gemini-4-neon）。列表来自 agy 会话配置，可点击刷新。"
+          },
+          "antigravity_thought_level": {
+            "description": "思考强度",
+            "labels": [
+              "默认",
+              "低",
+              "中",
+              "高",
+              "极高"
+            ],
+            "hint": "对应 agy 会话的 thought_level 配置。留空使用 agy 默认值。"
+          },
+          "antigravity_permission_mode": {
+            "description": "权限模式",
+            "labels": [
+              "默认（按规则询问）",
+              "自动接受编辑",
+              "自动（安全命令免问）",
+              "计划模式"
+            ],
+            "hint": "对应 agy 会话权限模式。IM 场景的询问会按下方“权限请求自动应答”策略处理，因此 default 模式下需要把自动应答设为允许，工具调用才能执行。"
+          },
+          "antigravity_permission_reply": {
+            "description": "权限请求自动应答",
+            "labels": [
+              "跟随权限模式",
+              "本次允许",
+              "始终允许",
+              "拒绝"
+            ],
+            "hint": "IM 场景没有人可以确认权限弹窗，运行时收到 ACP 权限请求会按此策略自动回复。留空时：default 模式下拒绝，其他模式下本次允许。"
+          },
+          "antigravity_show_tool_use": {
+            "description": "显示工具调用过程",
+            "hint": "流式回复时把工具调用作为过程消息推送给用户。"
+          },
+          "antigravity_expose_astrbot_tools": {
+            "description": "暴露 AstrBot 工具",
+            "hint": "把 AstrBot 内置工具与插件工具（llm_tool）通过本地工具桥暴露给 Antigravity 调用。注意：两个会话同时触发工具调用时可能路由冲突，属已知限制。"
+          },
+          "antigravity_stateless": {
+            "description": "每轮新建会话",
+            "hint": "启用后每次对话都新建 agy 会话，不保留上下文。默认关闭，即每个 AstrBot 会话复用同一个 agy 会话。"
+          },
+          "antigravity_session_idle_reset_sec": {
+            "description": "会话空闲自动重置（秒）",
+            "hint": "agy 会话距上次使用超过该秒数后，下一轮自动新建会话，避免上下文无限累积。0 表示不因空闲重置。"
+          },
+          "antigravity_session_max_input_tokens": {
+            "description": "会话输入 token 重置阈值",
+            "hint": "上一轮的输入 token 数超过该值后，下一轮自动新建会话，控制成本。0 表示不限制。注意 agy 的系统提示约 1.1 万 token 且大部分走缓存，阈值建议不低于 3 万。"
+          },
+          "antigravity_startup_timeout": {
+            "description": "启动超时（秒）",
+            "hint": "等待 `agy acp` 子进程完成 ACP 握手的最长时间，默认 30 秒。"
+          },
+          "antigravity_extra_args": {
+            "description": "额外启动参数",
+            "hint": "追加到 `agy acp` 的命令行参数，每项一个参数（如 --sandbox）。"
+          },
+          "timeout": {
+            "description": "超时时间（秒）"
+          }
         }
       }
     },
@@ -181,7 +389,9 @@
       "agent_runner": {
         "config": {
           "persona": {
-            "persona_id": { "description": "默认采用的人格" },
+            "persona_id": {
+              "description": "默认采用的人格"
+            },
             "safety_mode": {
               "description": "健康模式",
               "hint": "引导模型输出健康、安全的内容，避免有害或敏感话题。"
@@ -376,7 +586,10 @@
             },
             "overflow_strategy": {
               "description": "历史超限或上下文接近上限时的处理方式",
-              "labels": ["按对话轮数截断", "由 LLM 压缩上下文"],
+              "labels": [
+                "按对话轮数截断",
+                "由 LLM 压缩上下文"
+              ],
               "hint": "普通会话历史仅在超过\"压缩前最多保留对话轮数\"后执行该策略；请求发送前也会在上下文 token 接近模型窗口时使用同一策略保护本次请求。"
             },
             "instruction": {
@@ -404,11 +617,16 @@
       "agent_runner": {
         "config": {
           "misc": {
-            "max_steps": { "description": "工具调用轮数上限" },
+            "max_steps": {
+              "description": "工具调用轮数上限"
+            },
             "tool_schema_mode": {
               "description": "工具调用模式",
               "hint": "skills-like 先下发工具名称与描述，再下发参数；full 一次性下发完整参数。",
-              "labels": ["Skills-like（两阶段）", "Full（完整参数）"]
+              "labels": [
+                "Skills-like（两阶段）",
+                "Full（完整参数）"
+              ]
             },
             "tool_call_timeout": {
               "description": "工具调用超时时间(秒)"

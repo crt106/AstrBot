@@ -420,6 +420,15 @@ class AstrBotCoreLifecycle:
             logger.warning(f"关闭 OpenCode 服务失败: {e}")
 
         try:
+            from astrbot.core.agent.runners.antigravity.acp_connection import (
+                shutdown_all as shutdown_antigravity_connections,
+            )
+
+            await shutdown_antigravity_connections()
+        except Exception as e:
+            logger.warning(f"关闭 Antigravity 连接失败: {e}")
+
+        try:
             from astrbot.core.agent.runners.opencode.tool_bridge import (
                 shutdown_tool_bridge,
             )

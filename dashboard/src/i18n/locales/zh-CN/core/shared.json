@@ -151,5 +151,11 @@
     "refresh": "获取最新模型列表",
     "loadFailed": "获取模型列表失败",
     "defaultTag": "默认"
+  },
+  "antigravityModelSelector": {
+    "placeholder": "模型 slug，可下拉选择或手动输入",
+    "refresh": "获取最新模型列表",
+    "loadFailed": "获取模型列表失败",
+    "defaultTag": "默认"
   }
 }

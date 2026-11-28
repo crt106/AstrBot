@@ -3414,6 +3414,7 @@ CONFIG_METADATA_3 = {
                             "dashscope",
                             "deerflow",
                             "opencode",
+                            "antigravity",
                         ],
                         "labels": [
                             "内置 Agent",
@@ -3422,6 +3423,7 @@ CONFIG_METADATA_3 = {
                             "阿里云百炼应用",
                             "DeerFlow",
                             "OpenCode",
+                            "Antigravity",
                         ],
                         "_special": "agent_runner_type",
                         "runner_defaults": {
@@ -3433,6 +3435,7 @@ CONFIG_METADATA_3 = {
                                 "dashscope",
                                 "deerflow",
                                 "opencode",
+                                "antigravity",
                             )
                         },
                         "condition": {
@@ -3794,6 +3797,112 @@ CONFIG_METADATA_3 = {
                     "agent_runner.config.proxy": {
                         "description": "代理地址",
                         "type": "string",
+                    },
+                },
+            },
+            "antigravity_runner": {
+                "description": "Antigravity 配置",
+                "type": "object",
+                "condition": {
+                    "provider_settings.enable": True,
+                    "agent_runner.runner_type": "antigravity",
+                },
+                "items": {
+                    "agent_runner.config.persona_id": {
+                        "description": "默认采用的人格",
+                        "type": "string",
+                        "_special": "select_persona",
+                        "hint": "注入给 Antigravity 会话的默认人格（回答风格与设定），通过工作目录的 GEMINI.md 生效。",
+                    },
+                    "agent_runner.config.antigravity_executable": {
+                        "description": "可执行文件",
+                        "type": "string",
+                        "hint": "agy 命令名或绝对路径。留空默认 `agy`，会在 PATH 中查找（Windows 下自动匹配 agy.exe）。",
+                    },
+                    "agent_runner.config.antigravity_workspace_dir": {
+                        "description": "机器人工作目录",
+                        "type": "string",
+                        "hint": "Antigravity 运行的专属工作目录。留空则使用 data/workspaces/antigravity。人格与工具桥脚本都写在该目录下。",
+                    },
+                    "agent_runner.config.antigravity_model": {
+                        "description": "模型",
+                        "type": "string",
+                        "_special": "select_antigravity_model",
+                        "hint": "可下拉选择，也可手动输入。留空使用 agy 默认模型（当前为 gemini-4-neon）。列表来自 agy 会话配置，可点击刷新。",
+                    },
+                    "agent_runner.config.antigravity_thought_level": {
+                        "description": "思考强度",
+                        "type": "string",
+                        "options": ["", "low", "medium", "high", "xhigh"],
+                        "labels": ["默认", "低", "中", "高", "极高"],
+                        "hint": "对应 agy 会话的 thought_level 配置。留空使用 agy 默认值。",
+                    },
+                    "agent_runner.config.antigravity_permission_mode": {
+                        "description": "权限模式",
+                        "type": "string",
+                        "options": [
+                            "default",
+                            "accept-edits",
+                            "auto",
+                            "plan",
+                        ],
+                        "labels": [
+                            "默认（按规则询问）",
+                            "自动接受编辑",
+                            "自动（安全命令免问）",
+                            "计划模式",
+                        ],
+                        "hint": "对应 agy 会话权限模式。IM 场景的询问会按下方“权限请求自动应答”策略处理，因此 default 模式下需要把自动应答设为允许，工具调用才能执行。",
+                    },
+                    "agent_runner.config.antigravity_permission_reply": {
+                        "description": "权限请求自动应答",
+                        "type": "string",
+                        "options": ["", "once", "always", "reject"],
+                        "labels": ["跟随权限模式", "本次允许", "始终允许", "拒绝"],
+                        "hint": "IM 场景没有人可以确认权限弹窗，运行时收到 ACP 权限请求会按此策略自动回复。留空时：default 模式下拒绝，其他模式下本次允许。",
+                        "obvious": True,
+                    },
+                    "agent_runner.config.antigravity_show_tool_use": {
+                        "description": "显示工具调用过程",
+                        "type": "bool",
+                        "hint": "流式回复时把工具调用作为过程消息推送给用户。",
+                    },
+                    "agent_runner.config.antigravity_expose_astrbot_tools": {
+                        "description": "暴露 AstrBot 工具",
+                        "type": "bool",
+                        "hint": "把 AstrBot 内置工具与插件工具（llm_tool）通过本地工具桥暴露给 Antigravity 调用。注意：两个会话同时触发工具调用时可能路由冲突，属已知限制。",
+                    },
+                    "agent_runner.config.antigravity_stateless": {
+                        "description": "每轮新建会话",
+                        "type": "bool",
+                        "hint": "启用后每次对话都新建 agy 会话，不保留上下文。默认关闭，即每个 AstrBot 会话复用同一个 agy 会话。",
+                    },
+                    "agent_runner.config.antigravity_session_idle_reset_sec": {
+                        "description": "会话空闲自动重置（秒）",
+                        "type": "int",
+                        "hint": "agy 会话距上次使用超过该秒数后，下一轮自动新建会话，避免上下文无限累积。0 表示不因空闲重置。",
+                    },
+                    "agent_runner.config.antigravity_session_max_input_tokens": {
+                        "description": "会话输入 token 重置阈值",
+                        "type": "int",
+                        "hint": "上一轮的输入 token 数超过该值后，下一轮自动新建会话，控制成本。0 表示不限制。注意 agy 的系统提示约 1.1 万 token 且大部分走缓存，阈值建议不低于 3 万。",
+                    },
+                    "agent_runner.config.antigravity_startup_timeout": {
+                        "description": "启动超时（秒）",
+                        "type": "int",
+                        "hint": "等待 `agy acp` 子进程完成 ACP 握手的最长时间，默认 30 秒。",
+                        "obvious": True,
+                    },
+                    "agent_runner.config.antigravity_extra_args": {
+                        "description": "额外启动参数",
+                        "type": "list",
+                        "items": {"type": "string"},
+                        "hint": "追加到 `agy acp` 的命令行参数，每项一个参数（如 --sandbox）。",
+                        "obvious": True,
+                    },
+                    "agent_runner.config.timeout": {
+                        "description": "超时时间（秒）",
+                        "type": "int",
                     },
                 },
             },

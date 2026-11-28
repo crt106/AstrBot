@@ -56,6 +56,9 @@ class OpencodeToolBridge:
             return
         app = web.Application()
         app.router.add_post("/invoke", self._handle_invoke)
+        # Tool-catalog listing, consumed by the Antigravity MCP shim so it can
+        # advertise the turn's AstrBot tools dynamically (no generated files).
+        app.router.add_post("/tools", self._handle_tools)
         runner = web.AppRunner(app)
         await runner.setup()
         # An ephemeral port avoids colliding with anything the operator runs;
@@ -180,6 +183,37 @@ class OpencodeToolBridge:
             )
             return web.json_response({"ok": False, "error": str(e)})
         return web.json_response({"ok": True, "result": result})
+
+    async def _handle_tools(self, request: web.Request) -> web.Response:
+        """List the AstrBot tools bound to an active turn, for MCP shims."""
+        if request.headers.get(BRIDGE_TOKEN_HEADER, "") != self.token:
+            return web.json_response(
+                {"ok": False, "error": "invalid bridge token"}, status=401
+            )
+        try:
+            payload = await request.json()
+        except Exception:
+            payload = {}
+        session_id = str((payload or {}).get("session_id", "") or "")
+        binding = self._resolve_binding(session_id)
+        if binding is None:
+            return web.json_response({"ok": False, "error": "no active turn"})
+        tools = []
+        toolset = binding.toolset
+        if toolset is not None:
+            for tool in toolset:
+                if not getattr(tool, "active", True):
+                    continue
+                tools.append(
+                    {
+                        "name": tool.name,
+                        "description": (tool.description or "").strip() or tool.name,
+                        "parameters": tool.parameters
+                        if isinstance(tool.parameters, dict)
+                        else {},
+                    }
+                )
+        return web.json_response({"ok": True, "tools": tools})
 
     @staticmethod
     async def _collect_tool_output(tool, binding: _TurnBinding, args: dict) -> str:
