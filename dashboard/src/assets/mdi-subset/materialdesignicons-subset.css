@@ -1,4 +1,4 @@
-/* Auto-generated MDI subset – 281 icons */
+/* Auto-generated MDI subset – 282 icons */
 /* Do not edit manually. Run: pnpm run subset-icons */
 
 @font-face {
@@ -934,6 +934,10 @@
 
 .mdi-select-multiple::before {
   content: "\F1281";
+}
+
+.mdi-send::before {
+  content: "\F048A";
 }
 
 .mdi-send-outline::before {

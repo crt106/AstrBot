@@ -1,4 +1,5 @@
 <script setup>
+import TraceOutcome from "@/components/shared/TraceOutcome.vue";
 import SpanDetail from "@/components/shared/SpanDetail.vue";
 import SpanTree from "@/components/shared/SpanTree.vue";
 import TraceDisplayer from "@/components/shared/TraceDisplayer.vue";
@@ -22,6 +23,8 @@ const expandSignal = ref(0);
 const collapseSignal = ref(0);
 
 const SPAN_TYPES = [
+  { id: "decision", label: tm("decision"), color: "#c08b26" },
+  { id: "message_send", label: tm("delivery"), color: "#2196a4" },
   { id: "pipeline_stage", label: "Pipeline", color: "#78909c" },
   { id: "llm_agent", label: "Agent", color: "#7c4dff" },
   { id: "llm_call", label: "LLM", color: "#ab47bc" },
@@ -44,7 +47,7 @@ const detailDrawerOpen = ref(false);
 const clearDialog = ref(false);
 const clearLoading = ref(false);
 const listPanelWidth = ref(380);
-const treePanelWidth = ref(300);
+const treePanelWidth = ref(360);
 
 const startDraggingList = (e) => {
   const startX = e.clientX;
@@ -129,6 +132,7 @@ const selectTrace = async (traceId) => {
     });
     if (res.data?.status === "ok") {
       traceDetail.value = res.data.data;
+      selectedSpan.value = res.data.data.spans;
     }
   } catch (err) {
     console.error("Failed to load trace detail:", err);
@@ -338,6 +342,7 @@ const filteredSpans = computed(() => {
             </div>
 
             <template v-else-if="traceDetail">
+              <TraceOutcome :trace="traceDetail" />
               <div class="detail-body">
                 <div
                   class="span-tree-panel"
@@ -400,7 +405,7 @@ const filteredSpans = computed(() => {
                 <div class="resizer-v" @mousedown="startDraggingTree" />
 
                 <div class="span-detail-panel">
-                  <SpanDetail :span="selectedSpan" />
+                  <SpanDetail :span="selectedSpan" @select-trace="selectTrace" />
                 </div>
               </div>
             </template>
@@ -441,6 +446,8 @@ const filteredSpans = computed(() => {
 @import "@/styles/dashboard-shell.css";
 
 .trace-page {
+  flex: 1;
+  min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -448,6 +455,8 @@ const filteredSpans = computed(() => {
 }
 
 .trace-shell {
+  flex: 1;
+  min-height: 0;
   height: 100%;
   display: flex;
   flex-direction: column;

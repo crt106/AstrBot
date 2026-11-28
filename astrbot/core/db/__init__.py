@@ -975,6 +975,7 @@ class BaseDatabase(abc.ABC):
         umo: str | None = None,
         search: str | None = None,
         sender: str | None = None,
+        reply_status: str | None = None,
     ) -> tuple[list[TraceEntry], int]:
         """Return a paginated list of trace records, optionally filtered."""
         ...

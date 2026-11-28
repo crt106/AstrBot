@@ -26,11 +26,13 @@ const isPluginPageRoute = computed(
 );
 const isProviderPageRoute = computed(() => route.path === "/providers");
 const isPlatformPageRoute = computed(() => route.path === "/platforms");
+const isTracePageRoute = computed(() => route.meta.dataTab === "trace");
 const isViewportLockedRoute = computed(
   () =>
     isCurrentChatRoute.value ||
     isProviderPageRoute.value ||
-    isPlatformPageRoute.value,
+    isPlatformPageRoute.value ||
+    isTracePageRoute.value,
 );
 const isFullScreenRoute = computed(
   () => isCurrentChatRoute.value || isPluginPageRoute.value,
@@ -129,16 +131,16 @@ onMounted(() => {
           :class="{
             'chat-mode-container': isCurrentChatRoute,
             'viewport-locked-container':
-              isProviderPageRoute || isPlatformPageRoute,
+              isProviderPageRoute || isPlatformPageRoute || isTracePageRoute,
           }"
           :style="{
             height:
-              isFullScreenRoute || isProviderPageRoute || isPlatformPageRoute
+              isFullScreenRoute || isViewportLockedRoute
                 ? '100%'
                 : 'calc(100% - 8px)',
             padding: isFullScreenRoute ? '0' : undefined,
             minHeight:
-              isFullScreenRoute || isProviderPageRoute || isPlatformPageRoute
+              isFullScreenRoute || isViewportLockedRoute
                 ? 'unset'
                 : undefined,
           }"

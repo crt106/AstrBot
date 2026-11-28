@@ -1,3 +1,4 @@
+import contextlib
 from collections.abc import AsyncGenerator
 
 from astrbot.core import astrbot_config, logger
@@ -7,7 +8,7 @@ from astrbot.core.platform.sources.wecom_ai_bot.wecomai_event import (
     WecomAIBotMessageEvent,
 )
 from astrbot.core.utils.active_event_registry import active_event_registry
-from astrbot.core.utils.trace import _current_span
+from astrbot.core.utils.trace import _current_span, reset_current_span
 
 from .bootstrap import ensure_builtin_stages_registered
 from .context import PipelineContext
@@ -69,23 +70,24 @@ class PipelineScheduler:
 
                 if isinstance(coroutine, AsyncGenerator):
                     # 如果返回的是异步生成器, 实现洋葱模型的核心
-                    async for _ in coroutine:
-                        # 此处是前置处理完成后的暂停点(yield), 下面开始执行后续阶段
-                        if event.is_stopped():
-                            logger.debug(
-                                f"Stage {stage.__class__.__name__} stopped event propagation.",
-                            )
-                            break
+                    async with contextlib.aclosing(coroutine) as stage_gen:
+                        async for _ in stage_gen:
+                            # 此处是前置处理完成后的暂停点(yield), 下面开始执行后续阶段
+                            if event.is_stopped():
+                                logger.debug(
+                                    f"Stage {stage.__class__.__name__} stopped event propagation.",
+                                )
+                                break
 
-                        # 递归调用, 处理所有后续阶段
-                        await self._process_stages(event, i + 1)
+                            # 递归调用, 处理所有后续阶段
+                            await self._process_stages(event, i + 1)
 
-                        # 此处是后续所有阶段处理完毕后返回的点, 执行后置处理
-                        if event.is_stopped():
-                            logger.debug(
-                                f"Stage {stage.__class__.__name__} stopped event propagation.",
-                            )
-                            break
+                            # 此处是后续所有阶段处理完毕后返回的点, 执行后置处理
+                            if event.is_stopped():
+                                logger.debug(
+                                    f"Stage {stage.__class__.__name__} stopped event propagation.",
+                                )
+                                break
                 else:
                     # 如果返回的是普通协程(不含yield的async函数), 则不进入下一层(基线条件)
                     # 简单地等待它执行完成, 然后继续执行下一个阶段
@@ -100,8 +102,7 @@ class PipelineScheduler:
                     stage_span.set_output(stopped=event.is_stopped())
                     stage_span.finish()
             finally:
-                if stage_token is not None:
-                    _current_span.reset(stage_token)
+                reset_current_span(stage_token)
 
             if event.is_stopped():
                 logger.debug(
@@ -117,6 +118,7 @@ class PipelineScheduler:
 
         """
         active_event_registry.register(event)
+        event.trace.set_meta(delivery_tracking=event.get_platform_name() == "aiocqhttp")
         # Expose the root trace span via ContextVar so any downstream code
         # (including plugin handlers and decorators) can access it without
         # needing an explicit reference to the event.
@@ -137,6 +139,6 @@ class PipelineScheduler:
             if event.trace.finished_at is None:
                 event.trace.finish()
         finally:
-            _current_span.reset(span_token)
+            reset_current_span(span_token)
             event.cleanup_temporary_local_files()
             active_event_registry.unregister(event)

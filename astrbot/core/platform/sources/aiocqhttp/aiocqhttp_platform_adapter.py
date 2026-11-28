@@ -122,6 +122,7 @@ class AiocqhttpAdapter(Platform):
             event=None,  # 这里不需要 event，因为是通过 session 发送的
             is_group=is_group,
             session_id=session_id,
+            umo=str(session),
         )
         await super().send_by_session(session, message_chain)
 

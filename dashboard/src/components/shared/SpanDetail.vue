@@ -5,6 +5,8 @@ import { ref, computed } from 'vue';
 import VueJsonPretty from 'vue-json-pretty';
 import 'vue-json-pretty/lib/styles.css';
 
+const emit = defineEmits(["select-trace"]);
+
 const props = defineProps({
   span: {
     type: Object,
@@ -84,6 +86,8 @@ function statusColor(status) {
 }
 
 const SPAN_TYPE_META = {
+  decision: { icon: "mdi-filter-outline", color: "#c08b26" },
+  message_send: { icon: "mdi-send", color: "#2196a4" },
   root:           { icon: 'mdi-ray-start-arrow', color: '#5c6bc0' },
   pipeline_stage: { icon: 'mdi-filter-outline',  color: '#78909c' },
   llm_agent:      { icon: 'mdi-robot-outline',   color: '#7c4dff' },
@@ -150,6 +154,8 @@ function hasData(obj) {
 
     <!-- ── Stacked sections ──────────────────────────────────────────── -->
     <div class="sd-body">
+      <v-btn v-if="span.output?.related_trace_id" variant="tonal" size="small" class="ma-3" @click="emit('select-trace', span.output.related_trace_id)">查看等待窗口所属追踪</v-btn>
+      <div v-if="span.output?.summary" class="sd-section" style="font-size: 14px; padding: 16px; overflow-wrap: anywhere">{{ span.output.summary }}</div>
       <!-- Input -->
       <div class="sd-section">
         <div class="sd-section-hd">

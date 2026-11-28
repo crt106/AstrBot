@@ -1,5 +1,6 @@
 """本地 Agent 模式的 AstrBot 插件调用 Stage"""
 
+import contextlib
 import traceback
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -9,7 +10,7 @@ from astrbot.core.message.message_event_result import MessageEventResult
 from astrbot.core.platform.astr_message_event import AstrMessageEvent
 from astrbot.core.star.star import star_map
 from astrbot.core.star.star_handler import EventType, StarHandlerMetadata
-from astrbot.core.utils.trace import _current_span
+from astrbot.core.utils.trace import _current_span, reset_current_span
 
 from ...context import PipelineContext, call_event_hook, call_handler
 from ..stage import Stage
@@ -71,14 +72,14 @@ class StarRequestSubStage(Stage):
 
             try:
                 wrapper = call_handler(event, handler.handler, **params)
-                async for ret in wrapper:
-                    yield ret
+                async with contextlib.aclosing(wrapper) as handler_gen:
+                    async for ret in handler_gen:
+                        if plugin_span is not None and event.get_result() is not None:
+                            plugin_span.set_output(has_result=True)
+                        yield ret
                 if event.is_stopped():
                     break
                 event.clear_result()  # 清除上一个 handler 的结果
-                if plugin_span is not None and plugin_span.finished_at is None:
-                    plugin_span.set_output(has_result=event.get_result() is not None)
-                    plugin_span.finish()
             except Exception as e:
                 traceback_text = traceback.format_exc()
                 logger.error(traceback_text)
@@ -103,6 +104,9 @@ class StarRequestSubStage(Stage):
 
                 event.stop_event()
             finally:
+                if plugin_span is not None and plugin_span.finished_at is None:
+                    plugin_span.output.setdefault("has_result", False)
+                    plugin_span.set_output(stopped=event.is_stopped())
+                    plugin_span.finish()
                 # Reset ContextVar to the span active before this handler
-                if _plugin_span_token is not None:
-                    _current_span.reset(_plugin_span_token)
+                reset_current_span(_plugin_span_token)

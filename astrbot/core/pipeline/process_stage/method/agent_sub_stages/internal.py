@@ -37,7 +37,7 @@ from astrbot.core.provider.entities import (
 from astrbot.core.star.star_handler import EventType
 from astrbot.core.utils.metrics import Metric
 from astrbot.core.utils.session_lock import session_lock_manager
-from astrbot.core.utils.trace import _current_span
+from astrbot.core.utils.trace import _current_span, reset_current_span
 
 from .....astr_agent_run_util import AgentRunner, run_agent, run_live_agent
 from ....context import PipelineContext, call_event_hook
@@ -462,7 +462,7 @@ class InternalAgentSubStage(Stage):
                         llm_span.finish(status="error")
                     # Reset ContextVar to the span that was active before this stage
                     if _llm_span_token is not None:
-                        _current_span.reset(_llm_span_token)
+                        reset_current_span(_llm_span_token)
 
         except Exception as e:
             logger.error(f"Error occurred while processing agent: {e}")

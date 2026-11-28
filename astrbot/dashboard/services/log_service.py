@@ -127,9 +127,18 @@ class LogService:
         umo: str | None = None,
         search: str | None = None,
         sender: str | None = None,
+        reply_status: str | None = None,
     ) -> dict:
         """Query persisted traces with pagination."""
         try:
+            if reply_status and reply_status not in {
+                "unknown",
+                "not_replied",
+                "replied",
+                "failed",
+                "partial",
+            }:
+                raise LogServiceError("Invalid reply status")
             page = max(1, page)
             page_size = max(1, min(page_size, 100))
 
@@ -142,6 +151,7 @@ class LogService:
                 umo=umo,
                 search=search,
                 sender=sender,
+                reply_status=reply_status,
             )
 
             def _entry_to_dict(e):
@@ -154,6 +164,12 @@ class LogService:
                     "finished_at": e.finished_at,
                     "duration_ms": e.duration_ms,
                     "status": e.status,
+                    "reply_status": e.reply_status,
+                    "reply_count": e.reply_count,
+                    "send_error_count": e.send_error_count,
+                    "outbound_count": e.outbound_count,
+                    "reply_preview": e.reply_preview,
+                    "decision_summary": e.decision_summary,
                     "input_text": e.input_text,
                     "output_text": e.output_text,
                     "total_input_tokens": e.total_input_tokens,
@@ -225,6 +241,12 @@ class LogService:
                 "finished_at": entry.finished_at,
                 "duration_ms": entry.duration_ms,
                 "status": entry.status,
+                "reply_status": entry.reply_status,
+                "reply_count": entry.reply_count,
+                "send_error_count": entry.send_error_count,
+                "outbound_count": entry.outbound_count,
+                "reply_preview": entry.reply_preview,
+                "decision_summary": entry.decision_summary,
                 "spans": entry.spans,
                 "input_text": entry.input_text,
                 "output_text": entry.output_text,

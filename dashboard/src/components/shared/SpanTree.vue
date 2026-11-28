@@ -67,6 +67,8 @@ function selectSpan() {
 }
 
 const SPAN_TYPE_META = {
+  decision: { icon: "mdi-filter-outline", color: "#c08b26" },
+  message_send: { icon: "mdi-send", color: "#2196a4" },
   root: { icon: "mdi-ray-start-arrow", color: "#5c6bc0" },
   pipeline_stage: { icon: "mdi-filter-outline", color: "#78909c" },
   llm_agent: { icon: "mdi-robot-outline", color: "#7c4dff" },
@@ -211,6 +213,7 @@ function pluginTagStyle(name) {
             >{{ span.status }}</v-chip
           >
         </div>
+        <div v-if="span.output?.summary" class="stn-decision" :title="span.output.summary">{{ span.output.summary }}</div>
         <div
           v-if="
             span.duration_ms != null ||
@@ -284,6 +287,7 @@ function pluginTagStyle(name) {
 </template>
 
 <style scoped>
+.stn-decision { font-size: 12px; color: rgba(var(--v-theme-on-surface), .75); white-space: normal; overflow-wrap: anywhere; margin-top: 3px; }
 .stn-node {
   font-size: 14px;
 }

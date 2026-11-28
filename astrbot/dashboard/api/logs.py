@@ -77,6 +77,7 @@ async def _list_traces(
     umo: str | None,
     search: str | None,
     sender: str | None,
+    reply_status: str | None = None,
 ):
     try:
         return ok(
@@ -86,6 +87,7 @@ async def _list_traces(
                 umo=umo or None,
                 search=search or None,
                 sender=sender or None,
+                reply_status=reply_status or None,
             )
         )
     except LogServiceError as exc:
@@ -162,10 +164,13 @@ async def list_traces(
     umo: str | None = None,
     search: str | None = None,
     sender: str | None = None,
+    reply_status: str | None = None,
     _auth: AuthContext = Depends(require_system_scope),
     service: LogService = Depends(get_service),
 ):
-    return await _list_traces(service, page, page_size, umo, search, sender)
+    return await _list_traces(
+        service, page, page_size, umo, search, sender, reply_status
+    )
 
 
 @router.get("/trace/sources")
@@ -243,10 +248,13 @@ async def list_dashboard_traces(
     umo: str | None = None,
     search: str | None = None,
     sender: str | None = None,
+    reply_status: str | None = None,
     _username: str = Depends(require_dashboard_user),
     service: LogService = Depends(get_service),
 ):
-    return await _list_traces(service, page, page_size, umo, search, sender)
+    return await _list_traces(
+        service, page, page_size, umo, search, sender, reply_status
+    )
 
 
 @legacy_router.get("/trace/sources")

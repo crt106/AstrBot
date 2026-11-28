@@ -136,6 +136,8 @@ class TraceSpan:
         # Entire publish path is wrapped so that trace infrastructure errors
         # never propagate into the caller (scheduler, span_context, etc.).
         try:
+            delivery = self.delivery_summary()
+            self.output["delivery"] = delivery
             trace_dict = self.to_dict()
 
             # Real-time broadcast for WebUI SSE
@@ -152,6 +154,7 @@ class TraceSpan:
                         "finished_at": self.finished_at,
                         "duration_ms": self.duration_ms,
                         "status": self.status,
+                        **delivery,
                         "input": self.input,
                         "output": self.output,
                         "spans": trace_dict,
@@ -192,6 +195,7 @@ class TraceSpan:
                     "finished_at": self.finished_at,
                     "duration_ms": self.duration_ms,
                     "status": self.status,
+                    **trace_dict.get("output", {}).get("delivery", {}),
                     "spans": trace_dict,
                     "input_text": self.input.get("message", ""),
                     "output_text": self.output.get("response", ""),
@@ -202,8 +206,79 @@ class TraceSpan:
         except Exception as e:
             logger.debug(f"[trace] Failed to persist trace to DB: {e}")
 
+    def delivery_summary(self) -> dict[str, Any]:
+        """Summarize confirmed transport sends separately from model output.
+
+        Returns:
+            List-safe delivery counters, preview, and plugin decision summaries.
+        """
+        sent = failed = outbound = 0
+        previews = []
+        decisions: dict[str, tuple[float, str]] = {}
+        errors = []
+        pending = [self]
+        while pending:
+            span = pending.pop()
+            pending.extend(reversed(span.children))
+            if span.meta.get("terminal_decision") and span.output.get("summary"):
+                plugin = span.meta.get("plugin", "pipeline")
+                if plugin not in decisions or span.started_at > decisions[plugin][0]:
+                    decisions[plugin] = (span.started_at, span.output["summary"])
+            if span.span_type == "message_delivery" and span.status == "error":
+                if span.meta.get("target_umo") == self.umo and not any(
+                    child.span_type == "message_send" and child.status == "error"
+                    for child in span.children
+                ):
+                    failed += 1
+                    errors.append(str(span.output.get("error", "")))
+            if span.span_type != "message_send":
+                continue
+            target = span.meta.get("target_umo")
+            if not target or target != self.umo:
+                if span.output.get("delivered"):
+                    outbound += 1
+                continue
+            if span.output.get("delivered"):
+                sent += 1
+                preview = span.input.get("message_outline", "")
+                if preview:
+                    previews.append(preview)
+            elif span.status == "error":
+                failed += 1
+                errors.append(str(span.output.get("error", "")))
+        if sent:
+            status = "partial" if failed else "replied"
+        elif failed:
+            status = "failed"
+        elif self.meta.get("delivery_tracking"):
+            status = "not_replied"
+        else:
+            status = "unknown"
+        return {
+            "reply_status": status,
+            "reply_count": sent,
+            "send_error_count": failed,
+            "outbound_count": outbound,
+            "reply_preview": " / ".join(previews)[:300],
+            "decision_summary": "；".join(
+                [f"Send failed: {error}" for error in errors[:1]]
+                + [
+                    f"{plugin.removeprefix('astrbot_plugin_')}: {summary}"
+                    for plugin, (_, summary) in decisions.items()
+                ]
+            )[:500],
+        }
+
+    def _has_llm_call_descendant(self) -> bool:
+        for child in self.children:
+            if child.span_type == "llm_call" or child._has_llm_call_descendant():
+                return True
+        return False
+
     def _collect_tokens(self, input_ref: list[int], output_ref: list[int]) -> None:
-        if self.span_type == "llm_call":
+        if self.span_type == "llm_call" or (
+            self.span_type == "llm_agent" and not self._has_llm_call_descendant()
+        ):
             input_ref[0] += int(self.meta.get("input_tokens", 0) or 0)
             output_ref[0] += int(self.meta.get("output_tokens", 0) or 0)
         for child in self.children:
@@ -242,6 +317,42 @@ class TraceSpan:
 def get_current_span() -> "TraceSpan | None":
     """Return the active span for the current coroutine context, if any."""
     return _current_span.get()
+
+
+def record_decision(
+    name: str,
+    decision: str,
+    summary: str,
+    *,
+    plugin: str = "",
+    terminal: bool = False,
+    **details: Any,
+) -> None:
+    """Record a decision using values already computed by the caller.
+
+    Args:
+        name: Stable name of the decision point.
+        decision: pass, skip, bypass, observe, or error.
+        summary: Short human-readable explanation.
+        plugin: Plugin responsible for this decision.
+        terminal: Whether this updates the plugin's list summary.
+        **details: Structured values used to reach the decision.
+    """
+    if not astrbot_config.get("trace_enable", False):
+        return
+    parent = get_current_span()
+    if parent is None or parent.finished_at is not None:
+        return
+    try:
+        span = parent.child(name, span_type="decision")
+        span.set_meta(
+            plugin=plugin or parent.meta.get("plugin", "pipeline"),
+            terminal_decision=terminal,
+        )
+        span.set_output(decision=decision, summary=summary, **details)
+        span.finish(status="error" if decision == "error" else "ok")
+    except Exception as exc:
+        logger.debug(f"[trace] Failed to record decision: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -307,6 +418,22 @@ async def trace_span(span: TraceSpan) -> AsyncGenerator[TraceSpan, None]:
 # ---------------------------------------------------------------------------
 
 
+def reset_current_span(token: Any) -> None:
+    """Safely reset ``_current_span`` to *token*.
+
+    Async generators finalized during garbage collection or after an exception
+    may run their ``finally`` block in a different ``contextvars.Context``,
+    where ``ContextVar.reset`` raises ``ValueError``. Swallowing that mismatch
+    prevents cleanup from masking the real error or crashing the event loop.
+    """
+    if token is None:
+        return
+    try:
+        _current_span.reset(token)
+    except ValueError:
+        pass
+
+
 @contextlib.asynccontextmanager
 async def span_context(
     name: str,
@@ -367,6 +494,8 @@ async def span_context(
         span = TraceSpan(name=name, span_type=span_type)
         if meta:
             span.meta.update(meta)
+        if span_type in {"message_send", "message_delivery"}:
+            span.umo = meta.get("target_umo")
         # Root span: fill in display fields for the Trace UI list/header.
         if sender_name:
             span.sender_name = sender_name
@@ -389,7 +518,7 @@ async def span_context(
                 logger.debug(f"[trace] Failed to finish span on error: {inner}")
         raise
     finally:
-        _current_span.reset(token)
+        reset_current_span(token)
 
 
 # ---------------------------------------------------------------------------
@@ -494,7 +623,7 @@ def span_record(
                             )
                     raise
                 finally:
-                    _current_span.reset(token)
+                    reset_current_span(token)
 
             return sync_wrapper
 

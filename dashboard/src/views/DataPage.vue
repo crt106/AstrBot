@@ -43,7 +43,7 @@ const activeTab = computed(() => String(route.meta.dataTab || "statistics"));
 </script>
 
 <template>
-  <div class="data-workspace">
+  <div class="data-workspace" :class="{ 'data-workspace--trace': activeTab === 'trace' }">
     <div class="data-tabs-scroll">
       <nav
         class="data-tabs"
@@ -85,6 +85,18 @@ const activeTab = computed(() => String(route.meta.dataTab || "statistics"));
 .data-workspace {
   min-width: 0;
   width: 100%;
+}
+
+.data-workspace--trace {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.data-workspace--trace .data-tabs-scroll {
+  flex-shrink: 0;
 }
 
 .data-tabs-scroll {

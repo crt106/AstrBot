@@ -18,6 +18,7 @@ from astrbot.api.message_components import (
     Video,
 )
 from astrbot.api.platform import Group, MessageMember
+from astrbot.core.utils.trace import span_context
 
 
 class AiocqhttpMessageEvent(AstrMessageEvent):
@@ -95,6 +96,7 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
         is_group: bool,
         session_id: str | None,
         messages: list[dict],
+        umo: str | None = None,
     ) -> None:
         # session_id 必须是纯数字字符串
         session_id_int = (
@@ -104,23 +106,42 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
         if isinstance(event, Event) and event.get("self_id"):
             routing_params["self_id"] = event["self_id"]
 
-        if is_group and isinstance(session_id_int, int):
-            await bot.send_group_msg(
-                group_id=session_id_int,
-                message=messages,
-                **routing_params,
-            )
-        elif not is_group and isinstance(session_id_int, int):
-            await bot.send_private_msg(
-                user_id=session_id_int,
-                message=messages,
-                **routing_params,
-            )
-        elif isinstance(event, Event):  # 最后兜底
-            await bot.send(event=event, message=messages)
-        else:
-            raise ValueError(
-                f"无法发送消息：缺少有效的数字 session_id({session_id}) 或 event({event})",
+        preview = "".join(
+            str(item.get("data", {}).get("text", ""))
+            if item.get("type") == "text"
+            else f"[{item.get('type', 'message')}]"
+            for item in messages
+        )[:300]
+        async with span_context(
+            "QQ.send",
+            span_type="message_send",
+            target_umo=umo,
+            message_outline=preview,
+        ) as send_span:
+            send_span.set_input(message_outline=preview)
+            if is_group and isinstance(session_id_int, int):
+                response = await bot.send_group_msg(
+                    group_id=session_id_int,
+                    message=messages,
+                    **routing_params,
+                )
+            elif not is_group and isinstance(session_id_int, int):
+                response = await bot.send_private_msg(
+                    user_id=session_id_int,
+                    message=messages,
+                    **routing_params,
+                )
+            elif isinstance(event, Event):  # 最后兜底
+                response = await bot.send(event=event, message=messages)
+            else:
+                raise ValueError(
+                    f"无法发送消息：缺少有效的数字 session_id({session_id}) 或 event({event})",
+                )
+            send_span.set_output(
+                delivered=True,
+                message_id=response.get("message_id")
+                if isinstance(response, dict)
+                else None,
             )
 
     @classmethod
@@ -131,6 +152,7 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
         event: Event | None = None,
         is_group: bool = False,
         session_id: str | None = None,
+        umo: str | None = None,
     ) -> None:
         """发送消息至 QQ 协议端（aiocqhttp）。
 
@@ -140,46 +162,73 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
             event (Event | None, optional): aiocqhttp 事件对象.
             is_group (bool, optional): 是否为群消息.
             session_id (str | None, optional): 会话 ID（群号或 QQ 号
+            umo: Destination session used to attribute delivery evidence.
 
         """
-        # 转发消息、文件消息不能和普通消息混在一起发送
-        send_one_by_one = any(
-            isinstance(seg, Node | Nodes | File) for seg in message_chain.chain
-        )
-        if not send_one_by_one:
-            ret = await cls._parse_onebot_json(message_chain)
-            if not ret:
+        async with span_context(
+            "QQ.delivery",
+            span_type="message_delivery",
+            target_umo=umo,
+            sender_name="QQ",
+            message_outline=message_chain.get_plain_text()[:300],
+        ):
+            # 转发消息、文件消息不能和普通消息混在一起发送
+            send_one_by_one = any(
+                isinstance(seg, Node | Nodes | File) for seg in message_chain.chain
+            )
+            if not send_one_by_one:
+                ret = await cls._parse_onebot_json(message_chain)
+                if not ret:
+                    return
+                await cls._dispatch_send(bot, event, is_group, session_id, ret, umo)
                 return
-            await cls._dispatch_send(bot, event, is_group, session_id, ret)
-            return
-        for seg in message_chain.chain:
-            if isinstance(seg, Node | Nodes):
-                # 合并转发消息
-                if isinstance(seg, Node):
-                    nodes = Nodes([seg])
-                    seg = nodes
+            for seg in message_chain.chain:
+                if isinstance(seg, Node | Nodes):
+                    # 合并转发消息
+                    if isinstance(seg, Node):
+                        nodes = Nodes([seg])
+                        seg = nodes
 
-                payload = await seg.to_dict()
+                    payload = await seg.to_dict()
 
-                if is_group:
-                    payload["group_id"] = session_id
-                    if isinstance(event, Event) and event.get("self_id"):
-                        payload["self_id"] = event["self_id"]
-                    await bot.call_action("send_group_forward_msg", **payload)
+                    async with span_context(
+                        "QQ.send_forward",
+                        span_type="message_send",
+                        target_umo=umo,
+                        message_outline="[Forward]",
+                    ) as send_span:
+                        send_span.set_input(message_outline="[Forward]")
+                        if is_group:
+                            payload["group_id"] = session_id
+                            if isinstance(event, Event) and event.get("self_id"):
+                                payload["self_id"] = event["self_id"]
+                            response = await bot.call_action(
+                                "send_group_forward_msg", **payload
+                            )
+                        else:
+                            payload["user_id"] = session_id
+                            if isinstance(event, Event) and event.get("self_id"):
+                                payload["self_id"] = event["self_id"]
+                            response = await bot.call_action(
+                                "send_private_forward_msg", **payload
+                            )
+                        send_span.set_output(
+                            delivered=True,
+                            message_id=response.get("message_id")
+                            if isinstance(response, dict)
+                            else None,
+                        )
+                elif isinstance(seg, File):
+                    d = await cls._from_segment_to_dict(seg)
+                    await cls._dispatch_send(bot, event, is_group, session_id, [d], umo)
                 else:
-                    payload["user_id"] = session_id
-                    if isinstance(event, Event) and event.get("self_id"):
-                        payload["self_id"] = event["self_id"]
-                    await bot.call_action("send_private_forward_msg", **payload)
-            elif isinstance(seg, File):
-                d = await cls._from_segment_to_dict(seg)
-                await cls._dispatch_send(bot, event, is_group, session_id, [d])
-            else:
-                messages = await cls._parse_onebot_json(MessageChain([seg]))
-                if not messages:
-                    continue
-                await cls._dispatch_send(bot, event, is_group, session_id, messages)
-                await asyncio.sleep(0.5)
+                    messages = await cls._parse_onebot_json(MessageChain([seg]))
+                    if not messages:
+                        continue
+                    await cls._dispatch_send(
+                        bot, event, is_group, session_id, messages, umo
+                    )
+                    await asyncio.sleep(0.5)
 
     async def send(self, message: MessageChain) -> None:
         """发送消息"""
@@ -194,6 +243,7 @@ class AiocqhttpMessageEvent(AstrMessageEvent):
             event=event,  # 不强制要求一定是 Event
             is_group=is_group,
             session_id=session_id,
+            umo=self.unified_msg_origin,
         )
         await super().send(message)
 

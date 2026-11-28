@@ -4893,6 +4893,74 @@ paths:
         "200":
           $ref: "#/components/responses/Text"
 
+  /api/v1/trace/list:
+    get:
+      tags: [Logs]
+      summary: List traces with confirmed delivery outcomes
+      operationId: listTraces
+      x-astrbot-scope: system
+      parameters:
+        - in: query
+          name: page
+          schema: {type: integer, default: 1}
+        - in: query
+          name: page_size
+          schema: {type: integer, default: 20}
+        - in: query
+          name: umo
+          schema: {type: string}
+        - in: query
+          name: search
+          schema: {type: string}
+        - in: query
+          name: sender
+          schema: {type: string}
+        - in: query
+          name: reply_status
+          schema:
+            type: string
+            enum: [unknown, not_replied, replied, failed, partial]
+      responses:
+        "200":
+          description: Paginated trace summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: {type: string}
+                  data:
+                    type: object
+                    properties:
+                      traces:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            trace_id: {type: string}
+                            umo: {type: string, nullable: true}
+                            sender_name: {type: string, nullable: true}
+                            message_outline: {type: string, nullable: true}
+                            status: {type: string}
+                            started_at: {type: number}
+                            duration_ms: {type: number, nullable: true}
+                            reply_status:
+                              type: string
+                              enum: [unknown, not_replied, replied, failed, partial]
+                            reply_count: {type: integer}
+                            send_error_count: {type: integer}
+                            outbound_count: {type: integer}
+                            reply_preview: {type: string}
+                            decision_summary: {type: string}
+                      pagination:
+                        type: object
+                        properties:
+                          page: {type: integer}
+                          page_size: {type: integer}
+                          total: {type: integer}
+                      trace_disk_usage: {type: string}
+                      db_disk_usage: {type: string}
+
   /api/v1/trace/settings:
     get:
       tags: [Logs]

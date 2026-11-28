@@ -6,5 +6,20 @@
   "clearAll": "Clear All",
   "clearConfirm": "This will permanently delete all trace records. Continue?",
   "cancel": "Cancel",
-  "confirm": "Confirm"
+  "confirm": "Confirm",
+  "replyStatus": {
+    "replied": "Replied",
+    "not_replied": "No reply",
+    "failed": "Send failed",
+    "partial": "Partially sent",
+    "unknown": "Unknown"
+  },
+  "replyFilter": "Reply status",
+  "messages": "messages",
+  "sendErrors": "Failed",
+  "otherSession": "Other sessions",
+  "deliveryHint": "Confirmed by the platform send API; not a read receipt",
+  "unknownHint": "Historical trace or platform without delivery tracking",
+  "decision": "Decision",
+  "delivery": "Send"
 }

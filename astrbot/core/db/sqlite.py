@@ -2566,11 +2566,32 @@ class SQLiteDatabase(BaseDatabase):
     # ====
 
     async def _ensure_traces_table(self, conn) -> None:
-        """Forward-compatibility migration for the traces table.
+        """Add delivery columns without inferring outcomes for historical traces.
 
-        The table itself is created by SQLModel.metadata.create_all above.
-        This method is a no-op placeholder for future column migrations.
+        Args:
+            conn: Active connection used during database initialization.
         """
+        result = await conn.execute(text("PRAGMA table_info(traces)"))
+        columns = {row[1] for row in result.fetchall()}
+        additions = {
+            "reply_status": "VARCHAR DEFAULT 'unknown'",
+            "reply_count": "INTEGER DEFAULT 0",
+            "send_error_count": "INTEGER DEFAULT 0",
+            "outbound_count": "INTEGER DEFAULT 0",
+            "reply_preview": "TEXT DEFAULT ''",
+            "decision_summary": "TEXT DEFAULT ''",
+        }
+        for name, definition in additions.items():
+            if name not in columns:
+                await conn.execute(
+                    text(f"ALTER TABLE traces ADD COLUMN {name} {definition}")
+                )
+        await conn.execute(
+            text(
+                "CREATE INDEX IF NOT EXISTS ix_traces_reply_status_started_at "
+                "ON traces (reply_status, started_at DESC)"
+            )
+        )
 
     async def insert_trace(self, trace_data: dict) -> None:
         """Persist a completed trace to the database."""
@@ -2585,6 +2606,12 @@ class SQLiteDatabase(BaseDatabase):
                     finished_at=trace_data.get("finished_at"),
                     duration_ms=trace_data.get("duration_ms"),
                     status=trace_data.get("status", "ok"),
+                    reply_status=trace_data.get("reply_status", "unknown"),
+                    reply_count=trace_data.get("reply_count", 0),
+                    send_error_count=trace_data.get("send_error_count", 0),
+                    outbound_count=trace_data.get("outbound_count", 0),
+                    reply_preview=trace_data.get("reply_preview", ""),
+                    decision_summary=trace_data.get("decision_summary", ""),
                     spans=trace_data.get("spans", {}),
                     input_text=trace_data.get("input_text", ""),
                     output_text=trace_data.get("output_text", ""),
@@ -2600,6 +2627,7 @@ class SQLiteDatabase(BaseDatabase):
         umo: str | None = None,
         search: str | None = None,
         sender: str | None = None,
+        reply_status: str | None = None,
     ) -> tuple[list[TraceEntry], int]:
         """Return a paginated list of trace records (spans field excluded)."""
         async with self.get_db() as session:
@@ -2613,6 +2641,12 @@ class SQLiteDatabase(BaseDatabase):
                 TraceEntry.finished_at,
                 TraceEntry.duration_ms,
                 TraceEntry.status,
+                TraceEntry.reply_status,
+                TraceEntry.reply_count,
+                TraceEntry.send_error_count,
+                TraceEntry.outbound_count,
+                TraceEntry.reply_preview,
+                TraceEntry.decision_summary,
                 TraceEntry.input_text,
                 TraceEntry.output_text,
                 TraceEntry.total_input_tokens,
@@ -2627,6 +2661,13 @@ class SQLiteDatabase(BaseDatabase):
             if sender:
                 base_query = base_query.where(col(TraceEntry.sender_name) == sender)
                 count_query = count_query.where(col(TraceEntry.sender_name) == sender)
+            if reply_status:
+                base_query = base_query.where(
+                    col(TraceEntry.reply_status) == reply_status
+                )
+                count_query = count_query.where(
+                    col(TraceEntry.reply_status) == reply_status
+                )
             if search:
                 cond = or_(
                     col(TraceEntry.sender_name).contains(search),
@@ -2659,6 +2700,12 @@ class SQLiteDatabase(BaseDatabase):
                     finished_at=row.finished_at,
                     duration_ms=row.duration_ms,
                     status=row.status,
+                    reply_status=row.reply_status,
+                    reply_count=row.reply_count,
+                    send_error_count=row.send_error_count,
+                    outbound_count=row.outbound_count,
+                    reply_preview=row.reply_preview,
+                    decision_summary=row.decision_summary,
                     spans={},
                     input_text=row.input_text,
                     output_text=row.output_text,

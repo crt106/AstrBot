@@ -3568,6 +3568,47 @@ export type GetLogHistoryResponse = (string);
 
 export type GetLogHistoryError = unknown;
 
+export type ListTracesData = {
+    query?: {
+        page?: number;
+        page_size?: number;
+        reply_status?: 'unknown' | 'not_replied' | 'replied' | 'failed' | 'partial';
+        search?: string;
+        sender?: string;
+        umo?: string;
+    };
+};
+
+export type ListTracesResponse = ({
+    status?: string;
+    data?: {
+        traces?: Array<{
+            trace_id?: string;
+            umo?: (string) | null;
+            sender_name?: (string) | null;
+            message_outline?: (string) | null;
+            status?: string;
+            started_at?: number;
+            duration_ms?: (number) | null;
+            reply_status?: 'unknown' | 'not_replied' | 'replied' | 'failed' | 'partial';
+            reply_count?: number;
+            send_error_count?: number;
+            outbound_count?: number;
+            reply_preview?: string;
+            decision_summary?: string;
+        }>;
+        pagination?: {
+            page?: number;
+            page_size?: number;
+            total?: number;
+        };
+        trace_disk_usage?: string;
+        db_disk_usage?: string;
+    };
+});
+
+export type ListTracesError = unknown;
+
 export type GetTraceSettingsResponse = (SuccessEnvelope);
 
 export type GetTraceSettingsError = unknown;

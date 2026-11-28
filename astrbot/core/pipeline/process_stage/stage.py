@@ -1,3 +1,4 @@
+import contextlib
 from collections.abc import AsyncGenerator
 
 from astrbot.core.platform.astr_message_event import AstrMessageEvent
@@ -35,19 +36,25 @@ class ProcessStage(Stage):
         )
         # 有插件 Handler 被激活
         if activated_handlers:
-            async for resp in self.star_request_sub_stage.process(event):
-                # 生成器返回值处理
-                if isinstance(resp, ProviderRequest):
-                    # Handler 的 LLM 请求
-                    event.set_extra("provider_request", resp)
-                    _t = False
-                    async for _ in self.agent_sub_stage.process(event):
-                        _t = True
+            async with contextlib.aclosing(
+                self.star_request_sub_stage.process(event)
+            ) as star_gen:
+                async for resp in star_gen:
+                    # 生成器返回值处理
+                    if isinstance(resp, ProviderRequest):
+                        # Handler 的 LLM 请求
+                        event.set_extra("provider_request", resp)
+                        _t = False
+                        async with contextlib.aclosing(
+                            self.agent_sub_stage.process(event)
+                        ) as agent_gen:
+                            async for _ in agent_gen:
+                                _t = True
+                                yield
+                        if not _t:
+                            yield
+                    else:
                         yield
-                    if not _t:
-                        yield
-                else:
-                    yield
 
         # 调用 LLM 相关请求
         if not self.ctx.astrbot_config["provider_settings"].get("enable", True):
@@ -62,5 +69,8 @@ class ProcessStage(Stage):
             if (
                 event.get_result() and not event.is_stopped()
             ) or not event.get_result():
-                async for _ in self.agent_sub_stage.process(event):
-                    yield
+                async with contextlib.aclosing(
+                    self.agent_sub_stage.process(event)
+                ) as agent_gen:
+                    async for _ in agent_gen:
+                        yield

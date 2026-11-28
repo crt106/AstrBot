@@ -32,11 +32,13 @@ from astrbot.core.utils.trace import (
     TraceSpan,
     _NullSpan,
     get_current_span,
+    record_decision,
     span_context,
     span_record,
 )
 
 __all__ = [
+    "record_decision",
     "span_context",  # async with span_context("name", span_type="io_call") as s:
     "span_record",  # @span_record("name", span_type="plugin_call")
     "get_current_span",  # TraceSpan | None — manual span manipulation

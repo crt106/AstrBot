@@ -6,5 +6,20 @@
   "clearAll": "清空记录",
   "clearConfirm": "将永久删除所有 Trace 记录，确定继续？",
   "cancel": "取消",
-  "confirm": "确认"
+  "confirm": "确认",
+  "replyStatus": {
+    "replied": "已回复",
+    "not_replied": "未回复",
+    "failed": "发送失败",
+    "partial": "部分发送成功",
+    "unknown": "未知"
+  },
+  "replyFilter": "回复状态",
+  "messages": "条",
+  "sendErrors": "失败",
+  "otherSession": "发往其他会话",
+  "deliveryHint": "以平台发送接口成功返回为准，不代表已读",
+  "unknownHint": "缺少发送证据的历史记录或尚未接入发送追踪的平台",
+  "decision": "决策",
+  "delivery": "发送"
 }

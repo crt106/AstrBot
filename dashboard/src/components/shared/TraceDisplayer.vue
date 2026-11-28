@@ -3,6 +3,9 @@ defineOptions({ name: 'TraceDisplayer' });
 
 import { ref, computed, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import axios from 'axios';
+import TraceOutcome from './TraceOutcome.vue';
+import { useModuleI18n } from '@/i18n/composables';
+const { tm } = useModuleI18n('features/trace');
 import { EventSourcePolyfill } from 'event-source-polyfill';
 
 const props = defineProps({
@@ -21,6 +24,8 @@ const loading = ref(false);
 const searchText = ref('');
 const umoFilter = ref('');
 const senderFilter = ref(null);
+const replyFilter = ref(null);
+const replyItems = computed(() => ['replied', 'not_replied', 'failed', 'partial', 'unknown'].map(value => ({ value, title: tm(`replyStatus.${value}`) })));
 const senderSources = ref([]);
 const highlightMap = ref({});
 const traceCount = ref(0);
@@ -45,6 +50,7 @@ async function fetchTraces(page = 1) {
     if (searchText.value) params.search = searchText.value;
     if (umoFilter.value) params.umo = umoFilter.value;
     if (senderFilter.value) params.sender = senderFilter.value;
+    if (replyFilter.value) params.reply_status = replyFilter.value;
     const res = await axios.get('/api/trace/list', { params });
     if (res.data?.status === 'ok') {
       traces.value = res.data.data.traces;
@@ -124,6 +130,9 @@ function prependTrace(payload) {
   if (traces.value.some(t => t.trace_id === payload.trace_id)) return;
   // Respect active sender filter
   if (senderFilter.value && (payload.sender_name || '') !== senderFilter.value) return;
+  if (replyFilter.value && (payload.reply_status || 'unknown') !== replyFilter.value) return;
+  if (umoFilter.value && payload.umo !== umoFilter.value) return;
+  if (searchText.value && ![payload.sender_name, payload.message_outline, payload.input?.message].some(value => String(value || '').toLowerCase().includes(searchText.value.toLowerCase()))) return;
   traces.value.unshift({
     trace_id: payload.trace_id,
     umo: payload.umo,
@@ -133,9 +142,17 @@ function prependTrace(payload) {
     finished_at: payload.finished_at,
     duration_ms: payload.duration_ms,
     status: payload.status,
+    reply_status: payload.reply_status,
+    reply_count: payload.reply_count,
+    send_error_count: payload.send_error_count,
+    outbound_count: payload.outbound_count,
+    reply_preview: payload.reply_preview,
+    decision_summary: payload.decision_summary,
+
     total_input_tokens: payload.total_input_tokens ?? 0,
     total_output_tokens: payload.total_output_tokens ?? 0
   });
+  traces.value.sort((a, b) => b.started_at - a.started_at);
   pagination.value.total += 1;
   traceCount.value += 1; // Update traceCount as well
   // trim to page_size
@@ -243,6 +260,9 @@ onBeforeUnmount(() => {
         rounded="lg"
         @click="onSearch"
       />
+      <v-select v-model="replyFilter" :items="replyItems" :placeholder="tm('replyFilter')"
+        density="compact" variant="outlined" rounded="lg" hide-details clearable
+        style="max-width: 190px; min-width: 140px" @update:model-value="onSearch" />
       <v-spacer />
       <div class="trace-toolbar-left">
         <span class="trace-count">Count: {{ traceCount }}</span>
@@ -296,6 +316,7 @@ onBeforeUnmount(() => {
               <span>{{ trace.total_output_tokens }}</span>
             </div>
           </div>
+          <TraceOutcome :trace="trace" compact />
         </div>
 
         <v-icon size="16" color="grey" class="trace-row-arrow">mdi-chevron-right</v-icon>
