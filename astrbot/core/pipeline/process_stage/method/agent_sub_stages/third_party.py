@@ -410,26 +410,33 @@ class ThirdPartyAgentSubStage(Stage):
     async def process(
         self, event: AstrMessageEvent, provider_wake_prefix: str
     ) -> AsyncGenerator[None, None]:
-        req: ProviderRequest | None = None
+        req = event.get_extra("provider_request")
+        if not isinstance(req, ProviderRequest):
+            if provider_wake_prefix and not event.message_str.startswith(
+                provider_wake_prefix
+            ):
+                return
 
-        if provider_wake_prefix and not event.message_str.startswith(
-            provider_wake_prefix
+            req = ProviderRequest(
+                session_id=event.unified_msg_origin,
+                prompt=event.message_str[len(provider_wake_prefix) :],
+            )
+            for comp in event.message_obj.message:
+                if isinstance(comp, Image):
+                    image_path = await comp.convert_to_base64()
+                    req.image_urls.append(image_path)
+                elif isinstance(comp, Record):
+                    audio_path = await comp.convert_to_file_path()
+                    req.audio_urls.append(audio_path)
+        elif not req.session_id:
+            req.session_id = event.unified_msg_origin
+
+        if not (
+            req.prompt
+            or req.image_urls
+            or req.audio_urls
+            or req.extra_user_content_parts
         ):
-            return
-
-        # make provider request
-        req = ProviderRequest()
-        req.session_id = event.unified_msg_origin
-        req.prompt = event.message_str[len(provider_wake_prefix) :]
-        for comp in event.message_obj.message:
-            if isinstance(comp, Image):
-                image_path = await comp.convert_to_base64()
-                req.image_urls.append(image_path)
-            elif isinstance(comp, Record):
-                audio_path = await comp.convert_to_file_path()
-                req.audio_urls.append(audio_path)
-
-        if not req.prompt and not req.image_urls and not req.audio_urls:
             return
 
         custom_error_message = await self._resolve_persona_custom_error_message(event)
@@ -437,10 +444,13 @@ class ThirdPartyAgentSubStage(Stage):
 
         # Populated before the hook so plugins can adjust it, same as the
         # internal agent path. Runners that cannot use tools just ignore it.
-        try:
-            await self._populate_runner_toolset(event, req)
-        except Exception as e:
-            logger.warning("Failed to build the runner toolset: %s", e, exc_info=True)
+        if req.func_tool is None:
+            try:
+                await self._populate_runner_toolset(event, req)
+            except Exception as e:
+                logger.warning(
+                    "Failed to build the runner toolset: %s", e, exc_info=True
+                )
 
         # call event hook
         if await call_event_hook(event, EventType.OnLLMRequestEvent, req):

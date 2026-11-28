@@ -1,15 +1,91 @@
 import csv
 import io
+import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from astrbot.builtin_stars.astrbot.main import Main
 from astrbot.core.db.sqlite import SQLiteDatabase
-from astrbot.core.message.components import File, Image, Plain, Record, Video
+from astrbot.core.message.components import At, File, Image, Plain, Record, Video
 from astrbot.core.message.message_event_result import MessageChain
 from astrbot.core.platform.message_type import MessageType
+from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import (
+    AiocqhttpMessageEvent,
+)
 from astrbot.core.platform_message_history_mgr import PlatformMessageHistoryManager
+from astrbot.core.star.context import Context
 from astrbot.core.tools.message_tools import GetGroupMessageHistoryTool
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history_available", [True, False])
+async def test_empty_group_mention_prefetches_onebot_history(history_available):
+    """An empty mention reads only scoped history before yielding its request."""
+    context = MagicMock(spec=Context)
+    context.get_config.return_value = {
+        "agent_runner": {"runner_type": "antigravity"},
+        "platform_settings": {},
+        "provider_ltm_settings": {"group_message_history_enable": False},
+    }
+    context.conversation_manager = SimpleNamespace(
+        get_curr_conversation_id=AsyncMock(return_value="conversation-id"),
+        get_conversation=AsyncMock(return_value=None),
+    )
+    event = MagicMock(spec=AiocqhttpMessageEvent)
+    event.unified_msg_origin = "onebot:GroupMessage:123"
+    event.get_platform_name.return_value = "aiocqhttp"
+    event.get_message_type.return_value = MessageType.GROUP_MESSAGE
+    event.get_group_id.return_value = "123"
+    event.get_self_id.return_value = "456"
+    event.get_messages.return_value = [At(qq="456")]
+    event.message_obj = SimpleNamespace(message_id="-20")
+    event.request_llm.side_effect = lambda **kwargs: AiocqhttpMessageEvent.request_llm(
+        event, **kwargs
+    )
+    records = [
+        {
+            "group_id": group_id,
+            "message_id": message_id,
+            "time": timestamp,
+            "message": [{"type": "text", "data": {"text": message}}],
+        }
+        for group_id, message_id, timestamp, message in [
+            (123, -20, 20, "current"),
+            (999, -19, 19, "another group"),
+            (123, -18, 18, "recent topic"),
+        ]
+    ]
+    call_action = AsyncMock()
+    if history_available:
+        call_action.return_value = {"messages": records}
+    else:
+        call_action.side_effect = TimeoutError
+    event.bot = SimpleNamespace(call_action=call_action)
+
+    replies = Main.handle_empty_mention(SimpleNamespace(context=context), event)
+    try:
+        request = await anext(replies)
+    finally:
+        await replies.aclose()
+
+    call_action.assert_awaited_once_with(
+        "get_group_msg_history",
+        group_id=123,
+        self_id="456",
+        message_id=-20,
+        count=21,
+        reverse_order=True,
+    )
+    event.should_call_llm.assert_called_once_with(True)
+    assert request.session_id == event.unified_msg_origin
+    if history_available:
+        history = json.loads(request.extra_user_content_parts[0].text.split("\n", 1)[1])
+        assert [message["text"] for message in history] == ["recent topic"]
+    else:
+        assert request.prompt
+        assert not request.extra_user_content_parts
 
 
 def _parse_history_csv(result: str) -> tuple[list[dict[str, str]], dict[str, str]]:
@@ -159,9 +235,7 @@ async def test_get_group_message_history_searches_and_paginates_current_group(
         assert latest_metadata["has_more"] == "true"
         assert latest_metadata["next_before_id"] == latest_messages[0]["id"]
         assert "untrusted data" in latest_metadata["notice"]
-        assert all(
-            message["text"] != "current trigger" for message in latest_messages
-        )
+        assert all(message["text"] != "current trigger" for message in latest_messages)
         assert all(message["text"] != "must not leak" for message in latest_messages)
 
         search_messages, search_metadata = _parse_history_csv(

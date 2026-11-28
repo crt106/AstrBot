@@ -4,8 +4,8 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from astrbot.core.message.message_event_result import MessageChain
-from astrbot.core.provider.entities import LLMResponse
 from astrbot.core.pipeline.process_stage.method.agent_sub_stages import third_party
+from astrbot.core.provider.entities import LLMResponse, ProviderRequest
 
 
 @pytest.mark.asyncio
@@ -16,6 +16,7 @@ from astrbot.core.pipeline.process_stage.method.agent_sub_stages import third_pa
         ("coze", "CozeAgentRunner", "coze_api_key"),
         ("dashscope", "DashscopeAgentRunner", "dashscope_api_key"),
         ("deerflow", "DeerFlowAgentRunner", "deerflow_api_key"),
+        ("antigravity", "AntigravityAgentRunner", "antigravity_model"),
     ],
 )
 async def test_third_party_runner_receives_inline_profile_config(
@@ -83,14 +84,25 @@ async def test_third_party_runner_receives_inline_profile_config(
     )
     stage._resolve_persona_custom_error_message = AsyncMock(return_value=None)
     event = MagicMock()
-    event.message_str = "hello"
+    explicit_request = (
+        ProviderRequest(prompt="Reply to the empty mention")
+        if runner_type == "antigravity"
+        else None
+    )
+    event.message_str = "" if explicit_request else "hello"
     event.unified_msg_origin = "webchat:FriendMessage:test"
     event.message_obj.message = []
     event.platform_meta.support_streaming_message = True
-    event.get_extra.return_value = None
+    event.get_extra.side_effect = lambda key: (
+        explicit_request if key == "provider_request" else None
+    )
 
-    results = [item async for item in stage.process(event, "")]
+    wake_prefix = "!" if explicit_request else ""
+    results = [item async for item in stage.process(event, wake_prefix)]
 
     assert results == [None]
     assert runner.reset.await_args.kwargs["provider_config"] is inline_config
+    if explicit_request:
+        assert runner.reset.await_args.kwargs["request"] is explicit_request
+        assert explicit_request.session_id == event.unified_msg_origin
     assert runner_factory_calls == [True]

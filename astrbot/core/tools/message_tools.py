@@ -1,3 +1,4 @@
+import asyncio
 import csv
 import io
 import json
@@ -368,6 +369,8 @@ class SendMessageToUserTool(FunctionTool[AstrAgentContext]):
 @dataclass
 class GetGroupMessageHistoryTool(FunctionTool[AstrAgentContext]):
     name: str = "get_group_message_history"
+    # Core callers can read OneBot history without enabling local persistence.
+    use_onebot_history: bool = False
     description: str = (
         "Read or search persisted messages from the current group chat. "
         "Use it when the user refers to an earlier discussion, asks who said "
@@ -418,15 +421,64 @@ class GetGroupMessageHistoryTool(FunctionTool[AstrAgentContext]):
         if event.get_message_type() != MessageType.GROUP_MESSAGE:
             return "error: get_group_message_history is only available in a group chat."
 
-        cfg = context.context.context.get_config(umo=event.unified_msg_origin)
-        settings = cfg.get("provider_ltm_settings", {})
-        if not settings.get("group_message_history_enable", False):
-            return "error: persisted group message history is disabled."
-
         try:
             limit = max(1, min(50, int(kwargs.get("limit", 20))))
         except (TypeError, ValueError):
             return "error: limit must be an integer."
+
+        if self.use_onebot_history and event.get_platform_name() == "aiocqhttp":
+            from astrbot.core.platform.sources.aiocqhttp.aiocqhttp_message_event import (
+                AiocqhttpMessageEvent,
+            )
+
+            if isinstance(event, AiocqhttpMessageEvent):
+                message_id = int(event.message_obj.message_id)
+                response = await asyncio.wait_for(
+                    event.bot.call_action(
+                        "get_group_msg_history",
+                        group_id=int(event.get_group_id()),
+                        self_id=event.get_self_id(),
+                        message_id=message_id,
+                        count=limit + 1,
+                        reverse_order=True,
+                    ),
+                    timeout=5,
+                )
+                messages = []
+                for record in response.get("messages", []):
+                    if str(record.get("group_id")) != event.get_group_id() or str(
+                        record.get("message_id")
+                    ) == str(message_id):
+                        continue
+                    text = "".join(
+                        segment["data"].get("text", "")
+                        for segment in record.get("message", [])
+                        if segment.get("type") == "text"
+                    ).strip()
+                    if text:
+                        sender = record.get("sender") or {}
+                        messages.append(
+                            {
+                                "time": int(record.get("time") or 0),
+                                "sender": str(
+                                    sender.get("card") or sender.get("nickname") or ""
+                                )[:80],
+                                "bot": str(record.get("user_id"))
+                                == str(event.get_self_id()),
+                                "text": text[:300],
+                            },
+                        )
+                messages.sort(key=lambda message: message["time"])
+                return (
+                    json.dumps(messages[-limit:], ensure_ascii=False)
+                    if messages
+                    else ""
+                )
+
+        cfg = context.context.context.get_config(umo=event.unified_msg_origin)
+        settings = cfg.get("provider_ltm_settings", {})
+        if not settings.get("group_message_history_enable", False):
+            return "error: persisted group message history is disabled."
 
         before_id = kwargs.get("before_id")
         if before_id is not None:
@@ -540,6 +592,8 @@ class GetGroupMessageHistoryTool(FunctionTool[AstrAgentContext]):
 
         has_more = len(matched) > limit
         messages = matched[-limit:]
+        if self.use_onebot_history and not messages:
+            return ""
         output = io.StringIO()
         writer = csv.DictWriter(
             output,
