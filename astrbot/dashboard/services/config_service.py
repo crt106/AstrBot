@@ -1531,25 +1531,31 @@ class ProviderConfigService:
             raise ValueError(f"Provider source {source_id} does not support model list")
 
         inst = cls_type(source, {})
-        init_fn = getattr(inst, "initialize", None)
-        if callable(init_fn):
-            await run_maybe_async(init_fn)
         try:
+            init_fn = getattr(inst, "initialize", None)
+            if callable(init_fn):
+                await run_maybe_async(init_fn)
             models = await inst.get_models()
-            models = models or []
-            return {
-                "models": models,
-                "provider_source_id": source_id,
-                "model_metadata": {
-                    model_id: LLM_METADATAS[model_id]
-                    for model_id in models
-                    if model_id in LLM_METADATAS
-                },
-            }
+        except ValueError:
+            raise
+        except Exception as e:
+            # Surface upstream auth/network failures (e.g. 401 from the
+            # provider API) as a readable message instead of a raw 500.
+            raise ValueError(f"获取提供商 {source_id} 模型列表失败: {e}") from e
         finally:
             terminate_fn = getattr(inst, "terminate", None)
             if callable(terminate_fn):
                 await run_maybe_async(terminate_fn)
+        models = models or []
+        return {
+            "models": models,
+            "provider_source_id": source_id,
+            "model_metadata": {
+                model_id: LLM_METADATAS[model_id]
+                for model_id in models
+                if model_id in LLM_METADATAS
+            },
+        }
 
     async def list_provider_source_models_for_dashboard(
         self,
@@ -1571,7 +1577,12 @@ class ProviderConfigService:
         if not isinstance(provider, Provider):
             raise ValueError(f"提供商 {provider_id} 类型不支持获取模型列表")
 
-        models = await provider.get_models()
+        try:
+            models = await provider.get_models()
+        except ValueError:
+            raise
+        except Exception as e:
+            raise ValueError(f"获取提供商 {provider_id} 模型列表失败: {e}") from e
         models = models or []
         return {
             "models": models,
