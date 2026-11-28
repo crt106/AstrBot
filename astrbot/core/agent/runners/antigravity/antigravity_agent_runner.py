@@ -7,6 +7,7 @@ spawned by agy, calling back into the shared AstrBot tool bridge.
 """
 
 import asyncio
+import hashlib
 import json
 import os
 import sys
@@ -103,6 +104,8 @@ file; agy keeps it cached alongside the harness prompt.
 """
 
 _scope_locks: dict[str, asyncio.Lock] = {}
+_session_injected_temp_hashes: dict[str, set[str]] = {}
+_MAX_TRACKED_TEMP_SESSIONS = 256
 
 
 def _get_scope_lock(scope_id: str) -> asyncio.Lock:
@@ -496,12 +499,40 @@ class AntigravityAgentRunner(BaseAgentRunner[TContext]):
         # context file), so the user text stays exactly what the user wrote.
         prompt = self.req.prompt or ""
         parts = self.req.extra_user_content_parts or []
+        self._pending_temp_hashes: list[str] = []
         if not parts:
             return prompt
+
+        dedup_session = (
+            self.session_id
+            if (not getattr(self, "reset_session_each_turn", False) and self.session_id)
+            else ""
+        )
+        seen_hashes = (
+            _session_injected_temp_hashes.get(dedup_session, set())
+            if dedup_session
+            else set()
+        )
         texts: list[str] = []
         for part in parts:
-            if isinstance(part, TextPart) and part.text.strip():
-                texts.append(part.text)
+            if not isinstance(part, TextPart):
+                continue
+            stripped = part.text.strip()
+            if not stripped:
+                continue
+            # Persistent ACP sessions retain every user prompt in history, so
+            # resending an identical mark_as_temp() block (e.g. a daily style
+            # card) on every turn wastes context window and bloats token usage.
+            if dedup_session and getattr(part, "_no_save", False):
+                digest = hashlib.sha256(stripped.encode("utf-8")).hexdigest()
+                if digest in seen_hashes:
+                    logger.debug(
+                        "Skipping unchanged temp extra part already sent in Antigravity session %s.",
+                        dedup_session,
+                    )
+                    continue
+                self._pending_temp_hashes.append(digest)
+            texts.append(part.text)
         if not texts:
             return prompt
         return "\n\n".join([prompt, *texts]) if prompt else "\n\n".join(texts)
@@ -646,12 +677,28 @@ class AntigravityAgentRunner(BaseAgentRunner[TContext]):
                         self.connection, mcp_servers
                     )
                     await self._apply_session_options()
+                    blocks = await self._build_content_blocks()
                     state = self._TurnState()
                     async for response in self._run_turn(state, blocks):
                         yield response
 
                 if not self._turn_was_silent(state):
                     break
+
+            if (
+                not self.reset_session_each_turn
+                and self.session_id
+                and getattr(self, "_pending_temp_hashes", None)
+                and not state.error_message
+            ):
+                bucket = _session_injected_temp_hashes.setdefault(
+                    self.session_id, set()
+                )
+                bucket.update(self._pending_temp_hashes)
+                while len(_session_injected_temp_hashes) > _MAX_TRACKED_TEMP_SESSIONS:
+                    _session_injected_temp_hashes.pop(
+                        next(iter(_session_injected_temp_hashes))
+                    )
 
             if self._turn_needs_answer_nudge(state):
                 logger.warning(

@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import hashlib
 import re
 import sys
 import time
@@ -52,6 +53,9 @@ from .opencode_server_manager import (
 )
 from .tool_bridge import OpencodeToolBridge, ensure_tool_bridge
 from .tool_shims import sync_tool_shims
+
+_OPENCODE_SESSION_INJECTED_TEMP_HASHES: dict[str, set[str]] = {}
+_MAX_TRACKED_TEMP_SESSIONS = 256
 
 if sys.version_info >= (3, 12):
     from typing import override
@@ -539,20 +543,39 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
         # user text stays exactly what the user wrote.
         prompt = self.req.prompt or ""
         parts = self.req.extra_user_content_parts or []
+        self._pending_temp_hashes: list[str] = []
         if not parts:
             return prompt
 
         # Plugin-injected context (via OnLLMRequestEvent hooks) is appended
         # after the user's own text, in order -- the same layout the internal
         # tool-loop runner uses (prompt block first, then extra parts).
-        # Note: a part marked temp via `mark_as_temp()` is only ephemeral for
-        # AstrBot-side history; the OpenCode server persists every prompt in
-        # its session and its prompt API has no ephemeral flag, so injected
-        # content stays in the OpenCode session regardless.
+        # Persistent OpenCode sessions retain every user prompt in history, so
+        # unchanged `mark_as_temp()` blocks are deduplicated per session_id.
+        dedup_session = (
+            self.session_id
+            if (not getattr(self, "reset_session_each_turn", False) and self.session_id)
+            else ""
+        )
+        seen_hashes = (
+            _OPENCODE_SESSION_INJECTED_TEMP_HASHES.get(dedup_session, set())
+            if dedup_session
+            else set()
+        )
         texts: list[str] = []
         for part in parts:
             if isinstance(part, TextPart):
-                if part.text.strip():
+                stripped = part.text.strip()
+                if stripped:
+                    if dedup_session and getattr(part, "_no_save", False):
+                        digest = hashlib.sha256(stripped.encode("utf-8")).hexdigest()
+                        if digest in seen_hashes:
+                            logger.debug(
+                                "Skipping unchanged temp extra part already sent in OpenCode session %s.",
+                                dedup_session,
+                            )
+                            continue
+                        self._pending_temp_hashes.append(digest)
                     texts.append(part.text)
                 continue
             # The legacy prompt endpoint only carries text plus file
@@ -635,6 +658,24 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
 
                 if not self._turn_was_silent(state):
                     break
+
+            if (
+                not self.reset_session_each_turn
+                and self.session_id
+                and getattr(self, "_pending_temp_hashes", None)
+                and not state.error_message
+            ):
+                bucket = _OPENCODE_SESSION_INJECTED_TEMP_HASHES.setdefault(
+                    self.session_id, set()
+                )
+                bucket.update(self._pending_temp_hashes)
+                while (
+                    len(_OPENCODE_SESSION_INJECTED_TEMP_HASHES)
+                    > _MAX_TRACKED_TEMP_SESSIONS
+                ):
+                    _OPENCODE_SESSION_INJECTED_TEMP_HASHES.pop(
+                        next(iter(_OPENCODE_SESSION_INJECTED_TEMP_HASHES))
+                    )
 
             if self._turn_needs_answer_nudge(state):
                 logger.warning(

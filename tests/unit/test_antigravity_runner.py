@@ -468,3 +468,62 @@ def test_default_permission_mode_is_accept_edits():
     )
     assert runner.session_mode == "accept-edits"
     assert runner.permission_reply == "once"
+
+
+def test_stateful_session_deduplicates_unchanged_temp_extra_parts():
+    import astrbot.core.agent.runners.antigravity.antigravity_agent_runner as agy_mod
+    from astrbot.core.agent.message import TextPart
+
+    agy_mod._session_injected_temp_hashes.clear()
+    style_card = "<group-style-context>v1</group-style-context>"
+    runner = _make_runner()
+    runner.reset_session_each_turn = False
+    runner.session_id = "acp-sess-1"
+    runner.req = ProviderRequest(
+        prompt="turn 1",
+        extra_user_content_parts=[
+            TextPart(text=style_card).mark_as_temp(),
+            TextPart(text="per-turn non-temp note"),
+        ],
+    )
+
+    first = runner._build_prompt_text()
+    assert style_card in first
+    assert "per-turn non-temp note" in first
+    assert len(runner._pending_temp_hashes) == 1
+
+    # Simulate successful turn completion recording the sent hash.
+    agy_mod._session_injected_temp_hashes[runner.session_id] = set(
+        runner._pending_temp_hashes
+    )
+
+    # Second turn in the same session: unchanged temp block is skipped, non-temp stays.
+    runner.req = ProviderRequest(
+        prompt="turn 2",
+        extra_user_content_parts=[
+            TextPart(text=style_card).mark_as_temp(),
+            TextPart(text="per-turn non-temp note"),
+        ],
+    )
+    second = runner._build_prompt_text()
+    assert style_card not in second
+    assert "per-turn non-temp note" in second
+
+    # Updated temp block (e.g. daily refresh) is sent again.
+    updated_card = "<group-style-context>v2</group-style-context>"
+    runner.req = ProviderRequest(
+        prompt="turn 3",
+        extra_user_content_parts=[TextPart(text=updated_card).mark_as_temp()],
+    )
+    third = runner._build_prompt_text()
+    assert updated_card in third
+
+    # New session receives the original card again.
+    runner.session_id = "acp-sess-2"
+    runner.req = ProviderRequest(
+        prompt="turn 4",
+        extra_user_content_parts=[TextPart(text=style_card).mark_as_temp()],
+    )
+    fourth = runner._build_prompt_text()
+    assert style_card in fourth
+    agy_mod._session_injected_temp_hashes.clear()

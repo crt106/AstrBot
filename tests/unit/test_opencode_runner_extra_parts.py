@@ -145,3 +145,39 @@ async def test_prompt_unchanged_without_extra_parts(monkeypatch):
 
     assert len(client.prompt_calls) == 1
     assert client.prompt_calls[0]["text"] == "plain question"
+
+
+@pytest.mark.asyncio
+async def test_stateful_session_deduplicates_unchanged_temp_extra_parts(monkeypatch):
+    runner_mod._OPENCODE_SESSION_INJECTED_TEMP_HASHES.clear()
+    client = _FakeOpencodeClient()
+    monkeypatch.setattr(runner_mod, "OpencodeAPIClient", lambda **kwargs: client)
+    monkeypatch.setattr(
+        runner_mod,
+        "ensure_server",
+        AsyncMock(return_value="http://127.0.0.1:4096"),
+    )
+    stateful_cfg = {**_PROVIDER_CONFIG, "opencode_stateless": False}
+    style_card = "<group-style-context>daily v1</group-style-context>"
+
+    for turn_prompt in ("turn one", "turn two"):
+        runner = OpencodeAgentRunner()
+        await runner.reset(
+            ProviderRequest(
+                prompt=turn_prompt,
+                session_id="umo-stateful",
+                extra_user_content_parts=[TextPart(text=style_card).mark_as_temp()],
+            ),
+            SimpleNamespace(context=SimpleNamespace(event=None)),
+            SimpleNamespace(on_agent_begin=AsyncMock(), on_agent_done=AsyncMock()),
+            stateful_cfg,
+        )
+        runner._ensure_session = AsyncMock(return_value="ses_stateful_1")
+        async for _ in runner.step_until_done():
+            pass
+
+    assert len(client.prompt_calls) == 2
+    assert style_card in client.prompt_calls[0]["text"]
+    assert style_card not in client.prompt_calls[1]["text"]
+    assert client.prompt_calls[1]["text"] == "turn two"
+    runner_mod._OPENCODE_SESSION_INJECTED_TEMP_HASHES.clear()
