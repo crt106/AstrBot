@@ -24,6 +24,7 @@ from astrbot.core.utils.media_utils import MediaResolver
 from astrbot.core.utils.trace import get_current_span
 
 from ...hooks import BaseAgentRunHooks
+from ...message import TextPart
 from ...response import AgentResponseData, AgentStats
 from ...run_context import ContextWrapper, TContext
 from ..base import AgentResponse, AgentState, BaseAgentRunner
@@ -536,7 +537,33 @@ class OpencodeAgentRunner(BaseAgentRunner[TContext]):
     def _build_prompt_text(self) -> str:
         # The system prompt goes in the request's own `system` field, so the
         # user text stays exactly what the user wrote.
-        return self.req.prompt or ""
+        prompt = self.req.prompt or ""
+        parts = self.req.extra_user_content_parts or []
+        if not parts:
+            return prompt
+
+        # Plugin-injected context (via OnLLMRequestEvent hooks) is appended
+        # after the user's own text, in order -- the same layout the internal
+        # tool-loop runner uses (prompt block first, then extra parts).
+        # Note: a part marked temp via `mark_as_temp()` is only ephemeral for
+        # AstrBot-side history; the OpenCode server persists every prompt in
+        # its session and its prompt API has no ephemeral flag, so injected
+        # content stays in the OpenCode session regardless.
+        texts: list[str] = []
+        for part in parts:
+            if isinstance(part, TextPart):
+                if part.text.strip():
+                    texts.append(part.text)
+                continue
+            # The legacy prompt endpoint only carries text plus file
+            # attachments; media parts in extra content have no equivalent.
+            logger.debug(
+                "Skipping non-text extra user content part for OpenCode prompt: %s",
+                type(part).__name__,
+            )
+        if not texts:
+            return prompt
+        return "\n\n".join([prompt, *texts]) if prompt else "\n\n".join(texts)
 
     def _system_prompt_with_format_rule(self) -> str:
         """The persona system prompt plus the reply-formatting rule.
